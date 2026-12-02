@@ -17,8 +17,10 @@ build/
 dist/
 
 # Large Datasets
-data/raw/*.csv
-data/processed/*.parquet
+data/raw/
+data/processed/
+models/artifacts/*.npy
+models/artifacts/*.parquet
 data/processed/*.db
 
 # OS / Editor Files
@@ -27,3 +29,7 @@ data/processed/*.db
 .idea/
 *.sqlite3
 *.db
+
+# frontend deps
+node_modules/
+models/artifacts/*.npz

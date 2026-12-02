@@ -1,8 +1,41 @@
-import React, { useMemo, useState } from 'react';
-import { demoData } from '../data/demoData';
+import React, { useEffect, useState } from 'react';
+import { api, formatDate } from '../api';
+
+const ACTIONS = ['', 'PAYMENT_SCORED', 'CASE_OPENED', 'ANALYST_DECISION', 'SUPERVISOR_DECISION'];
 
 export default function LogsPage() {
-  const [sessionEvents] = useState(() => { try { return JSON.parse(localStorage.getItem('fraudsense_decision_events') || '[]'); } catch { return []; } });
-  const events = useMemo(() => [...demoData.audit, ...sessionEvents], [sessionEvents]);
-  return <div className="page-stack"><header className="page-heading"><div><h1>Audit trail</h1><p>Recorded system actions and named staff decisions, with the associated case and cited clauses.</p></div></header><p className="quiet-line">System actors identify automated routing or case services. Named actors identify the staff role that recorded the action.</p><section className="panel"><div className="table-wrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Case or payment ID</th><th>Clause IDs cited</th></tr></thead><tbody>{events.map((entry, index) => <React.Fragment key={`${entry.id}-${index}`}><tr><td>{entry.time}</td><td>{entry.actor}</td><td>{entry.action}</td><td className="mono">{entry.id}</td><td>{entry.clauses.length ? entry.clauses.join(', ') : '—'}</td></tr><tr className="json-row"><td colSpan="5"><details><summary>View full record</summary><pre>{JSON.stringify(entry.json, null, 2)}</pre></details></td></tr></React.Fragment>)}</tbody></table></div></section></div>;
+  const [events, setEvents] = useState([]);
+  const [action, setAction] = useState('');
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(null);
+  useEffect(() => {
+    const load = () => api.audit({ limit: 200, action }).then((r) => { setEvents(r.events); setError(''); }).catch((e) => setError(e.message));
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [action]);
+  return (
+    <div className="page-stack">
+      <header className="page-heading"><div><h1>Audit trail</h1><p>Append-only log written by the API: every scored payment, opened case, analyst and supervisor decision.</p></div>
+        <label className="role-switcher"><span>Event</span><select className="select" value={action} onChange={(e) => setAction(e.target.value)}>{ACTIONS.map((a) => <option key={a} value={a}>{a || 'All events'}</option>)}</select></label>
+      </header>
+      {error && <div className="rag-error">{error}</div>}
+      <section className="panel">
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Time</th><th>Event</th><th>Entity</th><th>Details</th></tr></thead>
+          <tbody>
+            {events.map((e) => (
+              <tr key={e.log_id} onClick={() => setOpen(open === e.log_id ? null : e.log_id)} style={{ cursor: 'pointer' }}>
+                <td>{formatDate(e.timestamp || e.created_at, true)}</td>
+                <td><span className="count-chip">{e.action}</span></td>
+                <td className="mono">{e.entity_type} · {e.entity_id}</td>
+                <td>{open === e.log_id ? <pre className="json-row">{JSON.stringify(e.details, null, 2)}</pre> : <span className="quiet-line">{Object.entries(e.details || {}).slice(0, 3).map(([k, v]) => `${k}: ${typeof v === 'object' ? '…' : v}`).join(' · ')}</span>}</td>
+              </tr>
+            ))}
+            {events.length === 0 && <tr><td colSpan={4} className="quiet-line">No audit events yet.</td></tr>}
+          </tbody>
+        </table></div>
+      </section>
+    </div>
+  );
 }

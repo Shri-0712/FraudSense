@@ -15,7 +15,7 @@ def test_challenge_prompt_creation():
     )
     assert prompt["status"] == ChallengeStatus.SENT.value
     assert prompt["simulated_flag"] == "SIMULATED"
-    assert prompt["clause_citation"] == "MD-3.4.2"
+    assert prompt["clause_citation"] == "FS-RULE-FAILSAFE-01"
     assert "SIMULATED BANK ALERT" in prompt["prompt_text"]
     assert prompt["timeout_minutes"] == 5.0
 
@@ -30,4 +30,4 @@ def test_challenge_timeout_never_releases_funds():
     assert status == ChallengeStatus.TIMED_OUT
     assert action == "HOLD_FOR_REVIEW"
     assert "timed out" in reason
-    assert "MD-3.4.2" in reason
+    assert "fail-safe" in reason

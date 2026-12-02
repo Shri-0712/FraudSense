@@ -1,0 +1,231 @@
+{
+  "dataset": {
+    "name": "IBM Transactions for Anti-Money Laundering (AMLworld) HI-Small",
+    "citation": "Altman et al., Realistic Synthetic Financial Transactions for Anti-Money Laundering Models, NeurIPS 2023",
+    "rows_used": 5077237,
+    "accounts": 515078,
+    "account_pairs": 1015069,
+    "laundering_rows": 4522,
+    "laundering_rate": 0.000891,
+    "pattern_annotated_rows": 2554,
+    "splits": {
+      "train": {
+        "rows": 3248921,
+        "laundering": 2530,
+        "from": "2022-09-01 00:00:00",
+        "to": "2022-09-06 23:59:00"
+      },
+      "val_a": {
+        "rows": 482751,
+        "laundering": 497,
+        "from": "2022-09-07 00:00:00",
+        "to": "2022-09-07 23:59:00"
+      },
+      "val_b": {
+        "rows": 482773,
+        "laundering": 539,
+        "from": "2022-09-08 00:00:00",
+        "to": "2022-09-08 23:59:00"
+      },
+      "test": {
+        "rows": 862792,
+        "laundering": 956,
+        "from": "2022-09-09 00:00:00",
+        "to": "2022-09-10 23:59:00"
+      }
+    }
+  },
+  "models": {
+    "gbdt_baseline": {
+      "roc_auc": 0.9754,
+      "pr_auc": 0.2772,
+      "recall_at_0.1pct_fpr": 0.3379,
+      "recall_at_0.5pct_fpr": 0.5659,
+      "recall_at_1pct_fpr": 0.637,
+      "brier": 0.000921,
+      "ece": 0.000145
+    },
+    "gbdt_graph": {
+      "roc_auc": 0.9834,
+      "pr_auc": 0.4605,
+      "recall_at_0.1pct_fpr": 0.5073,
+      "recall_at_0.5pct_fpr": 0.6935,
+      "recall_at_1pct_fpr": 0.7312,
+      "brier": 0.000768,
+      "ece": 0.000256
+    },
+    "gat": {
+      "roc_auc": 0.9829,
+      "pr_auc": 0.2424,
+      "recall_at_0.1pct_fpr": 0.3264,
+      "recall_at_0.5pct_fpr": 0.5889,
+      "recall_at_1pct_fpr": 0.7008,
+      "brier": 0.000959,
+      "ece": 0.000384
+    },
+    "fraudsense": {
+      "roc_auc": 0.9846,
+      "pr_auc": 0.4855,
+      "recall_at_0.1pct_fpr": 0.5199,
+      "recall_at_0.5pct_fpr": 0.7207,
+      "recall_at_1pct_fpr": 0.7615,
+      "brier": 0.000753,
+      "ece": 0.000248
+    }
+  },
+  "model_notes": {
+    "gbdt_baseline": "Gradient-boosted trees, 16 transaction + payer-history features, no counterparty or graph information.",
+    "gbdt_graph": "Gradient-boosted trees, 30 features incl. 14 relational (counterparty / network) features.",
+    "gat": "2-layer, 4-head GAT (64-dim) on hourly account-graph snapshots + MLP risk head over 50 tx features; 50,625 parameters.",
+    "fraudsense": "Calibrated ensemble: 0.25 x GAT + 0.75 x gbdt_graph (weight chosen on val_a)."
+  },
+  "conformal": {
+    "alpha": 0.09999999999999998,
+    "target_coverage": 0.9,
+    "method": "class-conditional (Mondrian) split conformal, s(x,y) = 1 - p_y, calibrated on val_a + val_b (Sept 7-8)",
+    "p_min_fraud": 0.000799,
+    "p_max_legit": 0.000477,
+    "test_marginal_coverage": 0.89431,
+    "test_fraud_coverage": 0.9142,
+    "test_legit_coverage": 0.89428,
+    "singleton_rate": 0.96511,
+    "ambiguous_set_rate": 0.0,
+    "empty_set_rate": 0.03489,
+    "singleton_accuracy": 0.92664
+  },
+  "router": {
+    "theta_hold": 0.01674,
+    "theta_challenge": 0.000799,
+    "rule": "ALLOW if the conformal set is {LEGIT}; otherwise CHALLENGE, upgraded to HOLD when p >= theta_hold and the expected payoff of HOLD exceeds CHALLENGE (amount-aware). Releasing a HOLD of INR 50,000 or more needs supervisor approval.",
+    "payoff_params": {
+      "alpha": 1.0,
+      "lambda": 0.2,
+      "u": 5,
+      "gamma": 0.9,
+      "c_a": 150,
+      "h": 300,
+      "rho": 0.01
+    },
+    "results": {
+      "fraudsense_router": {
+        "allow_rate": 0.89334,
+        "challenge_rate": 0.09704,
+        "hold_rate": 0.00961,
+        "fraud_held": 0.7573,
+        "fraud_challenged_or_held": 0.955,
+        "fraud_missed_allowed": 0.045,
+        "legit_hold_rate": 0.00878,
+        "legit_challenge_rate": 0.09693,
+        "hold_precision": 0.0873,
+        "fraud_amount_stopped_pct": 0.8319,
+        "net_payoff_inr_per_10k_tx": 214073623.0
+      },
+      "always_allow": {
+        "allow_rate": 1.0,
+        "challenge_rate": 0.0,
+        "hold_rate": 0.0,
+        "fraud_held": 0.0,
+        "fraud_challenged_or_held": 0.0,
+        "fraud_missed_allowed": 1.0,
+        "legit_hold_rate": 0.0,
+        "legit_challenge_rate": 0.0,
+        "hold_precision": 0.0,
+        "fraud_amount_stopped_pct": 0.0,
+        "net_payoff_inr_per_10k_tx": -365171510.0
+      },
+      "gbdt_baseline_same_volume": {
+        "allow_rate": 0.89334,
+        "challenge_rate": 0.09704,
+        "hold_rate": 0.00961,
+        "fraud_held": 0.6308,
+        "fraud_challenged_or_held": 0.9205,
+        "fraud_missed_allowed": 0.0795,
+        "legit_hold_rate": 0.00893,
+        "legit_challenge_rate": 0.09683,
+        "hold_precision": 0.0727,
+        "fraud_amount_stopped_pct": 0.6253,
+        "net_payoff_inr_per_10k_tx": 118559488.0
+      },
+      "gbdt_graph_same_volume": {
+        "allow_rate": 0.89334,
+        "challenge_rate": 0.09704,
+        "hold_rate": 0.00961,
+        "fraud_held": 0.7228,
+        "fraud_challenged_or_held": 0.9477,
+        "fraud_missed_allowed": 0.0523,
+        "legit_hold_rate": 0.00882,
+        "legit_challenge_rate": 0.0969,
+        "hold_precision": 0.0833,
+        "fraud_amount_stopped_pct": 0.5208,
+        "net_payoff_inr_per_10k_tx": 106905864.0
+      },
+      "gat_same_volume": {
+        "allow_rate": 0.89334,
+        "challenge_rate": 0.09704,
+        "hold_rate": 0.00961,
+        "fraud_held": 0.6841,
+        "fraud_challenged_or_held": 0.9425,
+        "fraud_missed_allowed": 0.0575,
+        "legit_hold_rate": 0.00887,
+        "legit_challenge_rate": 0.09686,
+        "hold_precision": 0.0788,
+        "fraud_amount_stopped_pct": 0.9761,
+        "net_payoff_inr_per_10k_tx": 262442785.0
+      }
+    }
+  },
+  "by_pattern_type_test": {
+    "BIPARTITE": {
+      "tx": 44,
+      "held": 0.909,
+      "held_or_challenged": 1.0
+    },
+    "CYCLE": {
+      "tx": 55,
+      "held": 0.927,
+      "held_or_challenged": 1.0
+    },
+    "FAN-IN": {
+      "tx": 57,
+      "held": 0.965,
+      "held_or_challenged": 1.0
+    },
+    "FAN-OUT": {
+      "tx": 65,
+      "held": 1.0,
+      "held_or_challenged": 1.0
+    },
+    "GATHER-SCATTER": {
+      "tx": 127,
+      "held": 0.945,
+      "held_or_challenged": 1.0
+    },
+    "RANDOM": {
+      "tx": 43,
+      "held": 0.93,
+      "held_or_challenged": 1.0
+    },
+    "SCATTER-GATHER": {
+      "tx": 110,
+      "held": 1.0,
+      "held_or_challenged": 1.0
+    },
+    "STACK": {
+      "tx": 84,
+      "held": 0.905,
+      "held_or_challenged": 1.0
+    },
+    "UNANNOTATED_LAUNDERING": {
+      "tx": 371,
+      "held": 0.45,
+      "held_or_challenged": 0.884
+    }
+  },
+  "latency_ms_single_tx": {
+    "p50": 2.481,
+    "p99": 4.366,
+    "note": "Model inference only (GBDT + GAT risk head with cached node embeddings); excludes feature lookups and HTTP."
+  },
+  "runtime_minutes": 17.5,
+  "model_version": "fraudsense-20261203-0049"
+}

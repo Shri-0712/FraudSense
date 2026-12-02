@@ -1,26 +1,61 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api, formatINR, formatDate, pct, PATTERN_LABEL, PATTERN_COLORS } from '../api';
 import { useRole } from '../context/RoleContext';
-import { demoData, formatINR } from '../data/demoData';
 
-function CaseRows({ records, openCase, supervisor = false }) {
-  return <div className="table-wrap"><table><thead><tr><th>Case / payment</th><th>Payer</th><th>Amount</th><th>Risk</th><th>Prior state</th><th>Next step</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id} onClick={() => openCase(item)}><td><span className="mono">{item.id}</span>{item.id !== item.paymentId && <small>{item.paymentId}</small>}</td><td>{item.payerName}<small>{item.payerId}</small></td><td>{formatINR(item.amount)}<small>{item.channel}</small></td><td>{item.score.toFixed(2)}</td><td>{item.previousState}</td><td>{supervisor ? `Review by ${item.supervisor}` : item.nextAction}</td><td><button className="button secondary" onClick={(event) => { event.stopPropagation(); openCase(item); }}>{supervisor ? 'Review case' : 'Open case'}</button></td></tr>)}</tbody></table></div>;
-}
+const STATES = ['All', 'OPENED', 'ASSIGNED', 'PENDING_SUPERVISOR', 'DECIDED_FRAUD', 'DECIDED_LEGITIMATE'];
+const STATE_LABEL = { OPENED: 'Open', ENRICHED: 'Open', ASSIGNED: 'Needs info', PENDING_SUPERVISOR: 'Awaiting supervisor', DECIDED_FRAUD: 'Decided · fraud', DECIDED_LEGITIMATE: 'Decided · legitimate' };
 
 export default function CasesPage() {
-  const navigate = useNavigate();
   const { isSupervisor, setSelectedCaseId } = useRole();
-  const openCase = (item) => { setSelectedCaseId(item.id); navigate(`/cases/${item.id}`); };
-  const queue = isSupervisor
-    ? demoData.cases.filter((item) => item.supervisorReviewPending)
-    : demoData.cases.filter((item) => item.state === 'Open' && item.owner === 'Anita Kumar');
-  const history = isSupervisor ? [] : demoData.cases.filter((item) => item.state !== 'Open');
-  const title = isSupervisor ? 'Approval queue' : 'Cases';
-  return <div className="page-stack">
-    <header className="page-heading"><div><h1>{title}</h1><p>{isSupervisor ? 'Review analyst recommendations that meet the supervisor approval gate.' : 'Held and uncertain payments assigned for analyst review.'}</p></div><span className="count-chip">{queue.length} awaiting {isSupervisor ? 'supervisor review' : 'analyst review'}</span></header>
-    {isSupervisor && <section className="workflow-summary"><span className="eyebrow">Supervisor responsibility</span><h2>Independent release review</h2><p><b>Previous state:</b> the analyst reviewed the evidence and recommended a legitimate outcome.</p><p><b>Your task:</b> inspect the evidence and cited rules in Case detail. Decide whether release is supported or the case should return for investigation. The approval control is not enabled in this presentation.</p><p><b>Gate:</b> payment amount is at or above ₹5 lakh and analyst recommends release.</p></section>}
-    <section className="panel"><div className="section-heading"><div><h2>{isSupervisor ? 'Awaiting your review' : 'Active analyst queue'}</h2><p>{isSupervisor ? 'The hold remains in place until the independent review is complete.' : 'Open a case to review its own reasons, history, and connected-account evidence.'}</p></div></div>{queue.length ? <CaseRows records={queue} openCase={openCase} supervisor={isSupervisor} /> : <p className="quiet-line">No cases currently require this role’s review.</p>}</section>
-    {!isSupervisor && <section className="panel"><div className="section-heading"><div><h2>Other routed outcomes</h2><p>Challenge and allow outcomes remain visible here for context; only held or uncertain payments enter the analyst queue.</p></div></div><CaseRows records={history} openCase={openCase} /></section>}
-    <section className="workflow-strip"><strong>Role handoff</strong><span>Analyst investigates</span><b>→</b><span>Supervisor reviews only gated release recommendations</span><b>→</b><span>Compliance prepares reports for reportable incidents</span></section>
-  </div>;
+  const navigate = useNavigate();
+  const [state, setState] = useState(isSupervisor ? 'PENDING_SUPERVISOR' : 'OPENED');
+  const [pattern, setPattern] = useState('');
+  const [sort, setSort] = useState('risk');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState({ cases: [], total: 0 });
+  const [error, setError] = useState('');
+  useEffect(() => { setState(isSupervisor ? 'PENDING_SUPERVISOR' : 'OPENED'); }, [isSupervisor]);
+  useEffect(() => {
+    api.cases({ state, pattern_type: pattern, sort, page, limit: 25 }).then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message));
+  }, [state, pattern, sort, page]);
+  const pages = Math.max(1, Math.ceil(data.total / 25));
+  return (
+    <div className="page-stack">
+      <header className="page-heading"><div>
+        <h1>{isSupervisor ? 'Approval queue' : 'Cases'}</h1>
+        <p>{isSupervisor ? 'Proposed releases of held payments of ₹50,000 or more need your approval (internal rule FS-RULE-SUP-01).' : 'Every payment the router held opens a case. Review the reasoning and graph, then record a decision with a policy clause.'}</p>
+      </div></header>
+      <section className="panel filter-row">
+        <label>State<select className="select" value={state} onChange={(e) => { setState(e.target.value); setPage(1); }}>{STATES.map((s) => <option key={s} value={s}>{STATE_LABEL[s] || s}</option>)}</select></label>
+        <label>Pattern<select className="select" value={pattern} onChange={(e) => { setPattern(e.target.value); setPage(1); }}><option value="">Any</option>{Object.keys(PATTERN_LABEL).map((p) => <option key={p} value={p}>{PATTERN_LABEL[p]}</option>)}</select></label>
+        <label>Sort<select className="select" value={sort} onChange={(e) => setSort(e.target.value)}><option value="risk">Highest risk</option><option value="amount">Largest amount</option><option value="time">Newest</option></select></label>
+        <span className="count-chip">{data.total.toLocaleString('en-IN')} cases</span>
+      </section>
+      {error && <div className="rag-error">{error}</div>}
+      <section className="panel">
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Case</th><th>Opened</th><th>Amount</th><th>Format</th><th>Risk</th><th>Main reasons</th><th>Patterns</th><th>State</th></tr></thead>
+          <tbody>
+            {data.cases.map((c) => (
+              <tr key={c.case_id} style={{ cursor: 'pointer' }} onClick={() => { setSelectedCaseId(c.case_id); navigate(`/cases/${c.case_id}`); }}>
+                <td className="mono">{c.case_id}</td>
+                <td>{formatDate(c.created_at)}</td>
+                <td>{formatINR(c.amount)}{c.requires_supervisor ? <small className="quiet-line"> · supervisor gate</small> : null}</td>
+                <td>{c.channel}</td>
+                <td>{pct(c.p_fraud, 1)}</td>
+                <td><small>{c.headline_reasons.join(' · ') || '—'}</small></td>
+                <td>{c.pattern_types.map((t) => <span key={t} className="pattern-chip-inline"><span className="pattern-dot" style={{ background: PATTERN_COLORS[t] }} />{PATTERN_LABEL[t]}</span>)}</td>
+                <td><span className="count-chip">{STATE_LABEL[c.state] || c.state}</span></td>
+              </tr>
+            ))}
+            {data.cases.length === 0 && <tr><td colSpan={8} className="quiet-line">No cases match these filters.</td></tr>}
+          </tbody>
+        </table></div>
+        <div className="pager"><button className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button className="button secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div>
+      </section>
+    </div>
+  );
 }
+
+export { STATE_LABEL };

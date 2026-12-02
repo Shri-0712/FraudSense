@@ -1,38 +1,246 @@
-import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { demoData, graphEdgeCount, formatINR } from '../data/demoData';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import GraphExplorer, { GraphLegend } from '../components/GraphExplorer';
+import ReasonPanel from '../components/ReasonPanel';
+import ActivityTimeline from '../components/ActivityTimeline';
+import { api, compactINR, formatDate, pct, ACTION_LABEL, actionClass, PATTERN_LABEL, PATTERN_HELP } from '../api';
+import { useThresholds } from '../context/ModelContext';
 
-const featuredPositions = {
-  ACC_PRIYA_9021: [70, 230], ACC_PRIYA_9021B: [240, 110], ACC_DEVICE_18: [240, 230], ACC_LEGAL_1: [240, 350],
-  ACC_MULE_4401: [610, 230], ACC_HUB_22: [430, 150], ACC_MULE_9011: [430, 285], ACC_SHADOW_32: [430, 390],
-};
-
-function positionFor(node, index, nodes) {
-  if (featuredPositions[node.id]) return featuredPositions[node.id];
-  if (node.side === 'payer') return [70, 230];
-  if (node.side === 'payee') return [610, 230];
-  const sameColumn = nodes.filter((entry) => entry.hop === node.hop && !entry.side);
-  const columnIndex = sameColumn.findIndex((entry) => entry.id === node.id);
-  const y = sameColumn.length === 1 ? 230 : 130 + columnIndex * (190 / Math.max(1, sameColumn.length - 1));
-  return [node.hop >= 2 ? 455 : 300, y];
-}
-
-export function GraphView({ compact = false, item = demoData.cases[0] }) {
-  const [selectedId, setSelectedId] = useState(item.payeeId);
-  const graph = item.graphKey === 'priya' ? demoData.graph : demoData.graphVariants[item.graphKey];
-  const selected = graph.nodes.find((node) => node.id === selectedId) || graph.nodes[0];
-  const visibleNodes = graph.nodes.slice(0, 12);
-  useEffect(() => setSelectedId(item.payeeId), [item.id, item.payeeId]);
-  return <div className={`graph-layout ${compact ? 'graph-compact' : ''}`}><div className="graph-column"><div className="graph-canvas"><svg viewBox="0 0 680 470" role="img" aria-label={`Connected account graph for ${item.id}`}><defs><marker id="payment-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#d7aa73" /></marker><marker id="link-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" fill="#718390" /></marker></defs>
-    {graph.edges.map((edge) => { const aNode = graph.nodes.find((node) => node.id === edge.from); const bNode = graph.nodes.find((node) => node.id === edge.to); if (!aNode || !bNode) return null; const a = positionFor(aNode, 0, graph.nodes); const b = positionFor(bNode, 0, graph.nodes); return <g key={`${edge.from}-${edge.to}`}><title>{`${edge.type || 'Payment'} · ${formatINR(edge.amount)} · ${edge.time}`}</title><line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className={edge.main ? 'graph-edge-main' : edge.type === 'Shared device' ? 'graph-edge-shared' : 'graph-edge'} markerEnd={`url(#${edge.main ? 'payment-arrow' : 'link-arrow'})`} />{edge.main && <text x={(a[0] + b[0]) / 2} y={(a[1] + b[1]) / 2 - 10} className="main-edge-label">{formatINR(edge.amount)}</text>}</g>; })}
-    {visibleNodes.map((node, index) => { const [x, y] = positionFor(node, index, visibleNodes); return <g key={node.id} className="graph-node" onClick={() => setSelectedId(node.id)} role="button" tabIndex="0" aria-label={`Select ${node.id}`} onKeyDown={(event) => event.key === 'Enter' && setSelectedId(node.id)}><circle cx={x} cy={y} r={node.hop === 0 ? 24 : 20} className={`${node.ring ? 'ring-member' : ''} ${node.id === selectedId ? 'node-selected' : ''}`} /><text x={x} y={y + 4} textAnchor="middle" className="graph-score">{node.risk.toFixed(2)}</text><text x={x} y={y + 40} textAnchor="middle" className="graph-label">{node.id}</text></g>; })}
-    <text x="70" y="36" textAnchor="middle" className="graph-column-label">Payer</text><text x="610" y="36" textAnchor="middle" className="graph-column-label">Payee</text><text x="340" y="36" textAnchor="middle" className="graph-column-label">Connected accounts</text>
-  </svg></div><div className="graph-legend"><span><i className="legend-dot" /> Account · score shown</span><span><i className="legend-ring" /> Mule-ring member</span><span>Arrows show transfer direction. Hover for amount and time. Dashed gray lines indicate shared-device links.</span></div></div><aside className="node-panel"><h3>Connected account</h3><strong className="mono">{selected.id}</strong><p>Account risk indicator <b>{selected.risk.toFixed(2)}</b></p><h4>Risk reasons</h4><ul>{selected.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></aside></div>;
+function mergeGraphs(a, b) {
+  if (!a) return b;
+  const nodes = new Map(a.nodes.map((n) => [n.id, n]));
+  b.nodes.forEach((n) => { if (!nodes.has(n.id)) nodes.set(n.id, n); });
+  const edges = new Map(a.edges.map((e) => [e.event_id, e]));
+  b.edges.forEach((e) => { if (!edges.has(e.event_id)) edges.set(e.event_id, e); });
+  const pats = new Map((a.patterns || []).map((p) => [p.pattern_id, p]));
+  (b.patterns || []).forEach((p) => pats.set(p.pattern_id, p));
+  return { ...a, nodes: [...nodes.values()], edges: [...edges.values()].sort((x, y) => String(x.ts).localeCompare(String(y.ts))), patterns: [...pats.values()] };
 }
 
 export default function GraphPage() {
-  const { id } = useParams();
-  const item = demoData.cases.find((entry) => entry.id === id) || demoData.cases[0];
-  const graph = item.graphKey === 'priya' ? demoData.graph : demoData.graphVariants[item.graphKey];
-  return <div className="page-stack"><header className="page-heading"><div><h1>Graph</h1><p>Who the payer and payee are connected to, for the selected case.</p><span className="role-description mono">{item.id} · {item.paymentId} · {graph.nodes.length} accounts · {graph.edges.length} links</span></div></header><section className="panel"><h2>Connected accounts</h2><p className="quiet-line">The payer is on the left and payee on the right. Middle columns show linked accounts by hop distance. This case view is limited to the connected neighborhood.</p><GraphView item={item} /></section><section className="workflow-summary"><h2>How to read this graph</h2><div className="graph-guide"><p><b>Nodes:</b> each circle is an account. Its label is the account ID; the number inside is the account risk indicator recorded for this case. Click a node to inspect its reasons.</p><p><b>Edges:</b> arrows show the direction of payment. The highlighted line is the payment under review; its amount is labelled. Hover over any line for its amount and time. Dashed gray links show shared-device relationships.</p><p><b>Red dashed border:</b> account is marked as a mule-ring member in this case record. It is an investigative signal, not proof of fraud.</p><p><b>Scope:</b> {graph.nodes.length} accounts and {graph.edges.length} links are shown for {item.id}. The featured Priya case graph contains {demoData.graph.nodes.length} accounts and {graphEdgeCount} links.</p></div></section></div>;
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const thresholds = useThresholds();
+  const txParam = params.get('tx') || '';
+  const accountParam = params.get('account') || '';
+  const patternParam = params.get('pattern') || '';
+  const [hops, setHops] = useState(Number(params.get('hops') || 1));
+  const [windowHours, setWindowHours] = useState(Number(params.get('window') || 72));
+  const [graph, setGraph] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [highlight, setHighlight] = useState(null);
+  const [patternLayout, setPatternLayout] = useState(true);
+  const [selNode, setSelNode] = useState(null);
+  const [selEdge, setSelEdge] = useState(null);
+  const [timeIndex, setTimeIndex] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [txInput, setTxInput] = useState(txParam);
+  const [flagged, setFlagged] = useState([]);
+  const [picked, setPicked] = useState(new Set());
+  const timer = useRef(null);
+
+  const seeds = useMemo(() => txParam.split(',').map((s) => s.trim()).filter(Boolean), [txParam]);
+
+  const load = useCallback(async () => {
+    if (!seeds.length && !accountParam && !patternParam) { setGraph(null); return; }
+    setLoading(true); setError(''); setSelNode(null); setSelEdge(null); setTimeIndex(null); setPlaying(false);
+    try {
+      let g;
+      if (patternParam) g = await api.graphForPattern(patternParam);
+      else if (seeds.length) g = await api.graphForTransactions(seeds, { hops, window_hours: windowHours });
+      else g = await api.graphForAccount(accountParam, { hops, window_hours: windowHours });
+      setGraph(g);
+      setHighlight(patternParam || (g.patterns?.[0]?.pattern_id ?? null));
+    } catch (e) { setError(e.message); setGraph(null); }
+    finally { setLoading(false); }
+  }, [seeds, accountParam, patternParam, hops, windowHours]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setTxInput(txParam); }, [txParam]);
+  useEffect(() => {
+    api.transactions({ action: 'HOLD_FOR_REVIEW', sort: 'risk', limit: 40 }).then((r) => setFlagged(r.transactions)).catch(() => {});
+  }, []);
+
+  // playback
+  useEffect(() => {
+    if (!playing || !graph) return undefined;
+    timer.current = setInterval(() => {
+      setTimeIndex((t) => {
+        const next = (t ?? 0) + 1;
+        if (next > graph.edges.length) { setPlaying(false); return null; }
+        return next;
+      });
+    }, Math.max(60, 4000 / Math.max(1, graph.edges.length)));
+    return () => clearInterval(timer.current);
+  }, [playing, graph]);
+
+  const go = (next) => {
+    const p = new URLSearchParams();
+    Object.entries({ hops, window: windowHours, ...next }).forEach(([k, v]) => { if (v) p.set(k, v); });
+    setParams(p);
+  };
+
+  const expandNode = async (id) => {
+    try {
+      const g = await api.graphForAccount(id, { hops: 1, window_hours: windowHours, max_edges: 120 });
+      setGraph((cur) => mergeGraphs(cur, g));
+    } catch (e) { setError(e.message); }
+  };
+
+  const nodeObj = graph?.nodes.find((n) => n.id === selNode?.id);
+  const edgeObj = graph?.edges.find((e) => e.event_id === selEdge?.event_id);
+  const activePattern = graph?.patterns?.find((p) => p.pattern_id === highlight);
+  const currentTs = timeIndex && graph ? graph.edges[Math.min(timeIndex, graph.edges.length) - 1]?.ts : null;
+
+  return (
+    <div className="page-stack">
+      <header className="page-heading">
+        <div>
+          <h1>Graph explorer</h1>
+          <p>The account graph the GAT reads: pick one or more payments, an account or a detected pattern to see how money moved around it.</p>
+          {graph && <span className="role-description mono">{graph.nodes.length} accounts · {graph.edges.length} payments{graph.window ? ` · ${formatDate(graph.window.from)} → ${formatDate(graph.window.to)}` : ''}{graph.truncated ? ' · trimmed to the highest-risk links' : ''}</span>}
+        </div>
+      </header>
+
+      <section className="panel gx-controls">
+        <form className="gx-seed-form" onSubmit={(e) => { e.preventDefault(); go({ tx: txInput.replace(/\s+/g, '') }); }}>
+          <label>Transactions (comma-separated)<input className="input mono" value={txInput} onChange={(e) => setTxInput(e.target.value)} placeholder="TX4245113, TX4251170" /></label>
+          <label>Hops<select className="select" value={hops} onChange={(e) => { setHops(Number(e.target.value)); }}><option value={1}>1</option><option value={2}>2</option></select></label>
+          <label>Window<select className="select" value={windowHours} onChange={(e) => setWindowHours(Number(e.target.value))}><option value={24}>± 24 h</option><option value={72}>± 72 h</option><option value={168}>± 7 days</option></select></label>
+          <button className="button primary" type="submit">Show graph</button>
+        </form>
+        <details className="gx-picker">
+          <summary>Pick from held payments ({flagged.length} highest-risk)</summary>
+          <div className="gx-picker-list">
+            {flagged.map((t) => (
+              <label key={t.event_id} className="check-row">
+                <input type="checkbox" checked={picked.has(t.event_id)} onChange={() => setPicked((s) => { const n = new Set(s); n.has(t.event_id) ? n.delete(t.event_id) : n.add(t.event_id); return n; })} />
+                <span className="mono">{t.event_id}</span><span>{compactINR(t.amount)} · {t.channel}</span><span>risk {pct(t.p_fraud, 1)}</span>
+              </label>
+            ))}
+          </div>
+          <button className="button secondary" type="button" disabled={!picked.size} onClick={() => go({ tx: [...picked].join(',') })}>Show {picked.size} selected together</button>
+        </details>
+      </section>
+
+      {error && <div className="rag-error" role="alert">{error}</div>}
+      {!graph && !loading && !error && <section className="panel"><p className="quiet-line">Choose a payment above, or open the graph from a case, a payment row or a pattern card.</p></section>}
+      {loading && <section className="panel"><p className="quiet-line">Loading graph from the database…</p></section>}
+
+      {graph && (
+        <div className="gx-layout">
+          <section className="panel gx-main">
+            <div className="gx-toolbar">
+              <div className="gx-play">
+                <button type="button" className="button secondary" onClick={() => { if (timeIndex === null) setTimeIndex(0); setPlaying((p) => !p); }}>{playing ? 'Pause' : timeIndex === null ? 'Play payments in time order' : 'Resume'}</button>
+                <input type="range" min={0} max={graph.edges.length} value={timeIndex ?? graph.edges.length}
+                  onChange={(e) => { setPlaying(false); const v = Number(e.target.value); setTimeIndex(v >= graph.edges.length ? null : v); }} aria-label="Time playback" />
+                <span className="mono">{timeIndex === null ? 'All payments' : `${timeIndex}/${graph.edges.length} · ${formatDate(currentTs)}`}</span>
+              </div>
+              <label className="check-row"><input type="checkbox" checked={patternLayout} onChange={(e) => setPatternLayout(e.target.checked)} />Arrange highlighted pattern by its shape</label>
+            </div>
+            <GraphExplorer graph={graph} thresholds={thresholds} highlight={highlight} patternLayout={patternLayout}
+              timeIndex={timeIndex} selectedNode={selNode?.id} selectedEdge={selEdge?.event_id}
+              onSelectNode={(n) => { setSelNode(n); if (n) setSelEdge(null); }} onSelectEdge={(e) => { setSelEdge(e); if (e) setSelNode(null); }} height={600} />
+            <GraphLegend patterns={graph.patterns || []} highlight={highlight} onHighlight={setHighlight} />
+            {activePattern && <p className="gx-pattern-note"><b>{PATTERN_LABEL[activePattern.type]}:</b> {activePattern.summary} <span className="quiet-line">{PATTERN_HELP[activePattern.type]}</span></p>}
+            <ActivityTimeline edges={graph.edges} highlightEdges={activePattern?.edges} cursorTs={currentTs} />
+          </section>
+
+          <aside className="panel gx-side">
+            {!nodeObj && !edgeObj && <SideIntro graph={graph} onSeed={(id) => go({ tx: id })} />}
+            {nodeObj && <NodePanel node={nodeObj} onExpand={() => expandNode(nodeObj.id)} onOpen={() => navigate(`/accounts/${encodeURIComponent(nodeObj.id)}`)} onCenter={() => go({ account: nodeObj.id })} />}
+            {edgeObj && <EdgePanel edge={edgeObj} seeds={seeds} onSeed={(add) => go({ tx: (add ? [...new Set([...seeds, edgeObj.event_id])] : [edgeObj.event_id]).join(',') })} onPattern={setHighlight} activePattern={highlight} />}
+          </aside>
+        </div>
+      )}
+
+      <section className="workflow-summary">
+        <h2>How to read this graph</h2>
+        <div className="graph-guide">
+          <p><b>Nodes</b> are accounts (bank-account ID). The ring colour is the highest risk of any payment touching that account in view; dashed rings are high-volume hub accounts whose history is truncated.</p>
+          <p><b>Edges</b> are individual payments, curved when two accounts transact several times. Colour is the model’s calibrated risk band; the white edges are the payments you asked about. Click any edge for its full reasoning.</p>
+          <p><b>Patterns</b> are structures found by the detectors (validated against ground truth, see Patterns). Selecting one pins its accounts into the pattern’s shape: rings become circles, fans become stars, scatter-gather becomes three columns.</p>
+          <p><b>Playback</b> replays the payments in timestamp order so you can see a ring close or a burst build up.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function SideIntro({ graph, onSeed }) {
+  const top = [...graph.edges].filter((e) => e.p_fraud != null).sort((a, b) => b.p_fraud - a.p_fraud).slice(0, 6);
+  return (
+    <>
+      <h3>Select a node or a payment</h3>
+      <p className="quiet-line">Hover for a summary, click for the full record. Drag nodes to rearrange; scroll to zoom.</p>
+      <h4 className="reason-h">Highest-risk payments in view</h4>
+      <ul className="side-list">
+        {top.map((e) => (
+          <li key={e.event_id}><button type="button" className="text-button mono" onClick={() => onSeed(e.event_id)}>{e.event_id}</button> <span>{compactINR(e.amount)} · {pct(e.p_fraud, 1)}</span> <span className={`status-pill ${actionClass(e.action)}`}>{ACTION_LABEL[e.action]}</span></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function NodePanel({ node, onExpand, onOpen, onCenter }) {
+  const [detail, setDetail] = useState(null);
+  useEffect(() => { setDetail(null); api.account(node.id).then(setDetail).catch(() => {}); }, [node.id]);
+  const a = detail?.account || node;
+  return (
+    <div className="node-detail">
+      <span className="eyebrow">Account</span>
+      <h3 className="mono">{node.id}</h3>
+      <p>{a.entity_name || 'Entity not listed'} · {a.bank_name || `Bank ${a.bank_id}`}</p>
+      <div className="mini-grid">
+        <div><span>Max payment risk</span><strong>{pct(a.max_risk, 1)}</strong></div>
+        <div><span>Held / challenged</span><strong>{a.held_count ?? 0} / {a.challenged_count ?? 0}</strong></div>
+        <div><span>Sent</span><strong>{a.tx_out ?? 0} · {compactINR(a.total_out_inr)}</strong></div>
+        <div><span>Received</span><strong>{a.tx_in ?? 0} · {compactINR(a.total_in_inr)}</strong></div>
+        <div><span>Distinct payees / payers</span><strong>{a.distinct_payees ?? 0} / {a.distinct_payers ?? 0}</strong></div>
+        <div><span>Payments in full dataset</span><strong>{a.full_history_count ?? '—'}</strong></div>
+      </div>
+      {a.is_hub && <p className="source-note">High-volume hub: only its links to accounts under review are stored.</p>}
+      {detail?.patterns?.length > 0 && <><h4 className="reason-h">Patterns involving this account</h4><ul className="side-list">{detail.patterns.slice(0, 6).map((p) => <li key={p.pattern_id}><b>{PATTERN_LABEL[p.type]}</b> <small>{p.summary}</small></li>)}</ul></>}
+      <p className="source-note">Ground truth (evaluation only): {a.laundering_count ?? 0} laundering payments involve this account.</p>
+      <div className="button-row">
+        <button type="button" className="button primary" onClick={onExpand}>Expand neighbours</button>
+        <button type="button" className="button secondary" onClick={onCenter}>Centre graph here</button>
+        <button type="button" className="button secondary" onClick={onOpen}>Account page</button>
+      </div>
+    </div>
+  );
+}
+
+function EdgePanel({ edge, seeds, onSeed, onPattern, activePattern }) {
+  const [detail, setDetail] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { setDetail(null); setErr(''); api.transaction(edge.event_id).then(setDetail).catch((e) => setErr(e.message)); }, [edge.event_id]);
+  return (
+    <div className="node-detail">
+      <span className="eyebrow">Payment</span>
+      <h3 className="mono">{edge.event_id}</h3>
+      <p className="mono small">{edge.payer_id} → {edge.payee_id}</p>
+      <div className="mini-grid">
+        <div><span>Amount</span><strong>{compactINR(edge.amount)}</strong></div>
+        <div><span>Paid as</span><strong>{edge.amount_paid?.toLocaleString('en-IN')} {edge.currency} · {edge.channel}</strong></div>
+        <div><span>Time</span><strong>{formatDate(edge.ts)}</strong></div>
+        <div><span>Risk</span><strong>{edge.p_fraud == null ? 'Unscored (history)' : pct(edge.p_fraud, 2)}</strong></div>
+        <div><span>Route</span><strong>{edge.action ? <span className={`status-pill ${actionClass(edge.action)}`}>{ACTION_LABEL[edge.action]}</span> : '—'}</strong></div>
+        <div><span>Ground truth</span><strong>{edge.label === 1 ? 'Laundering' : edge.label === 0 ? 'Legitimate' : '—'}{edge.pattern_type ? ` · ${edge.pattern_type}` : ''}</strong></div>
+      </div>
+      {edge.p_fraud != null && <p className="source-note">Components: GAT {pct(edge.p_gat, 2)} · gradient-boosted (graph features) {pct(edge.p_gbdt, 2)} · baseline without graph {pct(edge.p_baseline, 2)}.</p>}
+      <div className="button-row">
+        {!seeds.includes(edge.event_id) && <button type="button" className="button secondary" onClick={() => onSeed(true)}>Add to selection</button>}
+        <button type="button" className="button secondary" onClick={() => onSeed(false)}>Focus on this payment</button>
+      </div>
+      {err && <p className="rag-error">{err}</p>}
+      {detail && <>
+        {detail.reasons_source !== 'stored' && <p className="source-note">Reasoning recomputed on demand from database history.</p>}
+        <ReasonPanel reasons={detail.reasons} compact onPattern={onPattern} activePattern={activePattern} />
+      </>}
+    </div>
+  );
 }

@@ -1,0 +1,12 @@
+{
+  "payment_events": 660494,
+  "scored_events": 265738,
+  "cases": 8295,
+  "pattern_instances": 3023,
+  "accounts": 86563,
+  "hub_accounts_truncated": 15,
+  "explained_events": 12511,
+  "laundering_events": 2077,
+  "score_reproduction_max_abs_diff": 4.0155177738476766e-08,
+  "build_seconds": 74.1
+}

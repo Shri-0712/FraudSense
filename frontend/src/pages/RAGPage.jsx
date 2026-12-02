@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { demoData } from '../data/demoData';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const examples = [
@@ -14,6 +13,8 @@ export default function RAGPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState(null);
+  const [clauses, setClauses] = useState([]);
+  useEffect(() => { fetch(`${API_BASE}/api/policy/clauses`).then((r) => r.json()).then((d) => setClauses(d.clauses || [])).catch(() => {}); }, []);
 
   const refreshStatus = () => fetch(`${API_BASE}/api/rag/status`).then((res) => {
     if (!res.ok) throw new Error('RAG API unavailable');
@@ -59,7 +60,7 @@ export default function RAGPage() {
       {error && <div className="rag-error" role="alert">{error}</div>}
       {messages.length > 0 && <div className="rag-chat-history" aria-live="polite">{messages.map((message, index) => <RAGTurn key={`${index}-${message.question}`} turn={message} index={index} />)}</div>}
     </section>
-    <section className="policy-corpus"><div className="section-heading"><div><h2>Policy clauses</h2><p>Retrieved clauses are shown with their source status and paragraph reference.</p></div></div><div className="clause-grid policy-grid">{demoData.clauses.map((clause) => <article className="panel clause-card" key={clause.id}><div className="clause-meta"><strong>{clause.id}</strong><span>{clause.verified ? clause.kind : `Unverified · ${clause.kind}`}</span></div><small>Paragraph {clause.paragraph}</small><p>{clause.summary}</p></article>)}</div><p className="quiet-line">Policy summaries are paraphrased and pending compliance verification. They are not legal advice or official regulatory text. Internal design rules are not regulations.</p></section>
+    <section className="policy-corpus"><div className="section-heading"><div><h2>Policy clauses</h2><p>Retrieved clauses are shown with their source status and paragraph reference.</p></div></div><div className="clause-grid policy-grid">{clauses.map((clause) => <article className="panel clause-card" key={clause.id}><div className="clause-meta"><strong>{clause.id}</strong><span>{clause.verified ? (clause.topic || '').replace(/_/g, ' ') : `Unverified · ${(clause.topic || '').replace(/_/g, ' ')}`}</span></div><small>{clause.para ? `Paragraph ${clause.para}` : 'Internal rule'}</small><p>{clause.summary}</p></article>)}</div><p className="quiet-line">Policy summaries are paraphrased and pending compliance verification. They are not legal advice or official regulatory text. Internal design rules are not regulations.</p></section>
   </div>;
 }
 

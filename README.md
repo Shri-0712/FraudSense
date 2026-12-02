@@ -1,113 +1,88 @@
-﻿# FraudSense Prototype
+﻿# FraudSense
 
-> **Status: research prototype.** The UI uses seeded scenario records; it is not connected to live payment rails or an institution's production data. Policy cards are paraphrased summaries of public sources, not legal advice. Workflow thresholds are internal placeholders. External actions and reporting are not connected.
+Graph-based detection of money-laundering payments, with calibrated risk, conformal
+uncertainty, a cost-aware router (ALLOW / CHALLENGE / HOLD), plain-language reasoning
+for every flagged payment, pattern detection (rings, fans, bursts …) and an interactive
+graph explorer backed by the database.
 
----
-## 1. Overview & Constraints
+> **Research prototype.** Data is the public, synthetic IBM AMLworld dataset, not real
+> customers. Policy cards are paraphrased summaries of public RBI directions, not legal
+> advice. Internal rules (`FS-RULE-*`) are design choices, not regulations. Nothing is
+> sent to a bank, customer or regulator.
 
-FraudSense contains prototype implementations of:
-1. **Relational Graph Learning (GAT)**: Code for dynamic temporal graph modeling is present, but no trained checkpoint is loaded in the current seeded UI.
-2. **Split Conformal Prediction**: Calibration code is present, but there is no fitted calibrator loaded in the current serving router.
-3. **Reinforcement Learning (DQN)**: A contextual action-policy implementation is present, but no trained policy is loaded into the current serving router.
-4. **Fast Path / Slow Path Separation**: The standalone score API defaults to a fail-safe when fitted risk and conformal models are missing. Policy assistance runs separately and never scores payments.
-5. **Backend Policy RAG**: Optional Gemini generation with hybrid BM25 and Gemini embeddings, HyDE, CRAG-style corrective retrieval, reranking, Self-RAG-style reflection, and citation validation. See the [RAG guide](docs/RAG_GUIDE.md).
-6. **Prototype Data and Rules**: Seeded transactions and paraphrased policy clauses, not live payment data or official policy feeds.
-7. **Zero Silent Payment Releases**: The design escalates challenge timeouts to `HOLD_FOR_REVIEW`.
+## What is in it
 
----
+| Part | Where | What it does |
+|---|---|---|
+| Data | `src/fraudsense/aml/data.py` | IBM AMLworld **HI-Small**, 1–10 Sept 2022: 5,077,237 payments, 515,078 accounts, 4,522 laundering (0.089 %), 2,554 with ground-truth pattern labels. See [docs/DATASET.md](docs/DATASET.md). |
+| Features | `src/fraudsense/aml/features.py` | 30 causal features (only strictly earlier payments): payer history + 14 counterparty / network features. |
+| GAT | `src/fraudsense/aml/gnn.py` | 2-layer, 4-head GAT (64-d) over hourly account-graph snapshots + MLP edge risk head (50,625 parameters). |
+| Risk model | `scripts/train_models.py` | Calibrated ensemble 0.25 × GAT + 0.75 × gradient-boosted trees, class-conditional conformal sets, payoff-based router. |
+| Patterns | `src/fraudsense/aml/patterns.py` | Cycle, fan-in, fan-out, scatter-gather, gather-scatter, layering chain, burst, rapid pass-through; validated against ground truth (`scripts/validate_patterns.py`). |
+| Serving | `src/fraudsense/aml/serving.py`, `live.py` | Scores a new payment from live account history; occlusion attributions → reasons. |
+| Database | `scripts/build_database.py` → `data/processed/fraudsense.db` | 660k payments around every held / laundering / sampled payment of the test days, scores, decisions, 8,295 cases, 3,023 pattern instances, account profiles, audit log. |
+| API | `app/api_server.py` | FastAPI: transactions, reasons, graph neighbourhoods, patterns, accounts, live scoring, cases, audit, policy RAG, WebSocket replay. |
+| UI | `frontend/` | React + D3: live payments, cases, case detail, **graph explorer**, patterns, model evaluation, policy, audit. |
 
-## 2. Repository Structure
+## Results (held-out test days 9–10 Sept, 862,792 payments, 956 laundering)
 
-```
-fraudsense/
-  config/params.yaml          # All proposed thresholds, reward weights, timers
-  data/
-    raw/                      # PaySim, IEEE-CIS, European Credit Card CSVs
-    processed/                # Processed caches
-    policy/clauses.json       # Paraphrased RBI Master Direction clauses
-  src/fraudsense/
-    ingest/                   # Dataset loaders, schema normalisation, chronological replay
-    graph/                    # PyG dynamic graph builder with recency decay
-    features/                 # Account feature store (velocities, ratios)
-    models/                   # GAT, calibrated risk head, split conformal, DQN, baselines
-    policy/                   # Regulatory action mask rules and high-value override
-    decision/router.py        # Decision arbitrator & sub-200ms fail-safe fallback
-    scoring/api.py            # FastAPI fast path
-    cases/                    # Case record lifecycle and strict state machine
-    challenge/handler.py      # Simulated challenge handler with timeout escalation
-    feedback/                 # Label maturity window and importance weighting
-    enrichment/               # Guarded Text2SQL, CRAG RAG, customer templates, CPFIR/FMR drafts
-    audit/log.py              # Append-only SQLite audit log
-    monitoring/               # PSI, hold rate, latency, and conformal coverage
-    simulation/               # Simulated customers, analysts, and virtual replay clock
-  app/analyst_ui.py           # Streamlit analyst workstation
-  scripts/                    # run_replay.py, train.py, evaluate.py, red_team.py
-  tests/                      # pytest test suite
-  docs/
-    DECISIONS.md              # Every assumption and deviation with rationale
-    results.md                # Comparative benchmark metrics
-  requirements.txt            # Pinned dependencies
-  README.md
-```
+| Model | ROC-AUC | PR-AUC | Recall @ 1 % FPR |
+|---|---|---|---|
+| GBDT, no graph features (baseline) | 0.9754 | 0.277 | 0.637 |
+| GBDT + relational features | 0.9834 | 0.461 | 0.731 |
+| GAT alone | 0.9829 | 0.242 | 0.701 |
+| **FraudSense ensemble (deployed)** | **0.9846** | **0.486** | **0.762** |
 
----
+Router on the test days: 75.7 % of laundering payments held and 95.5 % held or challenged, 4.5 % allowed;
+0.88 % of legitimate payments held, 9.7 % challenged. Conformal: laundering coverage 91.4 % and legitimate coverage 89.4 % (target 90 %).
+Full tables: [docs/results.md](docs/results.md) or the **Model** page in the UI.
 
-## 3. Normalized Schema
-
-All datasets (PaySim, IEEE-CIS, European) are normalized into the canonical schema:
-$$\langle \text{event\_id}, \text{ts}, \text{amount}, \text{payer\_id}, \text{payee\_id}, \text{channel}, \text{device\_id}, \text{label} \rangle$$
-
-- **PaySim**: `step` mapped to hourly timestamps; `nameOrig` / `nameDest` accounts become graph nodes; transactions become edges.
-- **IEEE-CIS**: Joined transaction and identity tables; graph constructed from cards, addresses, emails, and devices.
-- **European Credit Card**: Normalized for tabular risk head and DQN baseline sanity checks.
-
----
-
-## 4. Quickstart & Testing
+## Run it
 
 ```bash
-# 1. Activate Python 3.11 virtual environment
-source .venv/bin/activate
+# Python 3.11
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 
-# 2. Run unit and integration tests
-pytest tests/ -v
+python scripts/download_data.py       # ~510 MB into data/raw/ibm_aml/ (git-ignored)
+python scripts/train_models.py        # ~18 min on a laptop CPU -> models/artifacts/, reports/model_metrics.json
+python scripts/validate_patterns.py   # -> reports/pattern_validation.json
+python scripts/build_database.py      # ~75 s -> data/processed/fraudsense.db
 
-# 3. Check code formatting
-ruff check src tests
+cd frontend && npm install && npm run build && cd ..
+PYTHONPATH=src uvicorn app.api_server:app --port 8000   # UI + API at http://localhost:8000
 ```
 
-## 5. Run the simulated prototype
+For frontend development, run `npm run dev` in `frontend/` and open http://localhost:5173
+(it calls the API on port 8000). `npm run check:consistency` cross-checks the running API.
+API docs: http://localhost:8000/docs.
 
-```bash
-# Fast scoring API (local SQLite; no LLM calls)
-uvicorn fraudsense.scoring.api:app --reload
+`python scripts/train_models.py --posthoc-only` redoes calibration, conformal sets,
+router and metrics from saved models in about a minute.
 
-# Replay public PaySim data in timestamp order
-python scripts/run_replay.py --samples 100
+Tests: `pytest -q` (70 pass; 4 legacy PaySim/IEEE loader tests skip unless those CSVs are present).
 
-# Local analyst console
-streamlit run app/analyst_ui.py
+## Using the UI
 
-# Security checks; output is reports/red_team_results.json
-python scripts/red_team.py
-```
+- **Live payments**: KPIs, the test days replayed over WebSocket with their real decisions, and a
+  form that scores a new payment between any two accounts (features computed live from the DB).
+- **Graph explorer** (`/graph?tx=TX4981122` or `?tx=A,B,C`, `?account=…`, `?pattern=…`): nodes are accounts,
+  edges are payments coloured by risk; click a node for its profile and *Expand neighbours*, click an
+  edge for the full reasoning; pick a detected pattern to pin it into its shape; *Play* replays the
+  payments in time order; the hourly histogram shows bursts.
+- **Cases**: every held test-day payment opens a case with reasons, graph, payer/payee history,
+  retrieved policy clauses and a decision form. Releasing a hold of ₹50,000 or more goes to the
+  supervisor (`FS-RULE-SUP-01`).
+- **Patterns** and **Model** (Fraud head role): detector validation and full evaluation.
 
-`run_replay.py` requires a PaySim CSV in `data/raw/`. The red-team script never
-contacts external systems. Its graph-camouflage and feature-perturbation portions
-are reported as not evaluated unless a trained model checkpoint is supplied; the
-project does not fabricate those metrics.
+Switch roles in the top-right; each role sees its own modules.
 
-## 6. Safety boundary
+## Safety boundary
 
-- The policy corpus is paraphrased prototype material, not legal advice or RBI text.
-- Text2SQL permits only allowlisted, bounded `SELECT` queries; it rejects prompt
-  injection, DDL/DML, comments, multiple statements, and unapproved tables.
-- CPFIR/FMR outputs are local JSON checklists whose filenames and contents say
-  `SIMULATED`; they cannot submit reports.
-- The UI records only local, simulated analyst outcomes and has a permanent warning banner.
+- Ground-truth labels are stored only for evaluation and shown as such; the model never sees them.
+- Text2SQL permits only allowlisted, bounded `SELECT` queries.
+- CPFIR/FMR outputs are local checklists; nothing is submitted.
+- Challenge timeouts escalate to `HOLD_FOR_REVIEW`; funds are never released silently.
 
-## 7. GNN architecture experiment
-
-The exploratory 100-payment comparison of GCN, GraphSAGE, and GAT is in [`experiments/gnn_architecture_comparison`](experiments/gnn_architecture_comparison/README.md). Open its generated [`results/index.html`](experiments/gnn_architecture_comparison/results/index.html) for charts and metrics. This sample has only nine synthetic fraud labels; it does not justify claiming GAT is more accurate than GCN or selecting a production model.
-
-
+Older material: design notes in `docs/`, the earlier GNN comparison in `experiments/`, and the
+Streamlit console `app/analyst_ui.py` (needs `pip install streamlit`).

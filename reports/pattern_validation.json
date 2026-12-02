@@ -1,0 +1,115 @@
+{
+  "method": "Detectors run on every annotated laundering transaction (ground truth: HI-Small_Patterns.txt) and on a random sample of legitimate transactions. 'family' maps each ground-truth type to the detector(s) that describe it (see GROUND_TRUTH_FAMILY).",
+  "family_map": {
+    "CYCLE": [
+      "CYCLE"
+    ],
+    "FAN-OUT": [
+      "FAN_OUT"
+    ],
+    "FAN-IN": [
+      "FAN_IN"
+    ],
+    "SCATTER-GATHER": [
+      "SCATTER_GATHER"
+    ],
+    "GATHER-SCATTER": [
+      "FAN_IN",
+      "FAN_OUT",
+      "GATHER_SCATTER"
+    ],
+    "STACK": [
+      "FAN_IN",
+      "FAN_OUT",
+      "LAYERING_CHAIN",
+      "SCATTER_GATHER"
+    ],
+    "BIPARTITE": [
+      "FAN_IN",
+      "FAN_OUT",
+      "LAYERING_CHAIN"
+    ],
+    "RANDOM": [
+      "CYCLE",
+      "LAYERING_CHAIN"
+    ]
+  },
+  "by_ground_truth_type": {
+    "CYCLE": {
+      "attempts": 54,
+      "attempt_detected_family": 0.778,
+      "attempt_detected_exact": 0.778,
+      "attempt_any_structure": 0.889,
+      "transactions": 243,
+      "transaction_level_family_hit": 0.613
+    },
+    "FAN-OUT": {
+      "attempts": 48,
+      "attempt_detected_family": 0.5,
+      "attempt_detected_exact": 0.5,
+      "attempt_any_structure": 0.792,
+      "transactions": 276,
+      "transaction_level_family_hit": 0.841
+    },
+    "FAN-IN": {
+      "attempts": 40,
+      "attempt_detected_family": 0.55,
+      "attempt_detected_exact": 0.55,
+      "attempt_any_structure": 0.825,
+      "transactions": 252,
+      "transaction_level_family_hit": 0.869
+    },
+    "SCATTER-GATHER": {
+      "attempts": 44,
+      "attempt_detected_family": 0.5,
+      "attempt_detected_exact": 0.5,
+      "attempt_any_structure": 0.955,
+      "transactions": 497,
+      "transaction_level_family_hit": 0.712
+    },
+    "GATHER-SCATTER": {
+      "attempts": 51,
+      "attempt_detected_family": 0.49,
+      "attempt_detected_exact": 0.353,
+      "attempt_any_structure": 0.824,
+      "transactions": 454,
+      "transaction_level_family_hit": 0.855
+    },
+    "STACK": {
+      "attempts": 40,
+      "attempt_detected_family": 0.525,
+      "attempt_detected_exact": null,
+      "attempt_any_structure": 0.825,
+      "transactions": 433,
+      "transaction_level_family_hit": 0.159
+    },
+    "BIPARTITE": {
+      "attempts": 45,
+      "attempt_detected_family": 0.422,
+      "attempt_detected_exact": null,
+      "attempt_any_structure": 0.733,
+      "transactions": 241,
+      "transaction_level_family_hit": 0.129
+    },
+    "RANDOM": {
+      "attempts": 41,
+      "attempt_detected_family": 0.78,
+      "attempt_detected_exact": null,
+      "attempt_any_structure": 0.78,
+      "transactions": 150,
+      "transaction_level_family_hit": 0.66
+    }
+  },
+  "legit_sample_size": 3000,
+  "legit_fire_rate_by_detector": {
+    "BURST": 0.024,
+    "CYCLE": 0.0007,
+    "FAN_IN": 0.0363,
+    "FAN_OUT": 0.0577,
+    "LAYERING_CHAIN": 0.048,
+    "RAPID_PASS_THROUGH": 0.013,
+    "SCATTER_GATHER": 0.0003
+  },
+  "legit_any_structural_rate": 0.1397,
+  "runtime_s": 6.1
+}

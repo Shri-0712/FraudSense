@@ -1,0 +1,346 @@
+{
+  "version": "fraudsense-20261203-0049",
+  "platt": {
+    "gbdt_baseline": {
+      "a": 1.0097339931590914,
+      "b": -2.737052271212986
+    },
+    "gbdt_graph": {
+      "a": 1.0476232636815705,
+      "b": -2.6084298223683757
+    },
+    "gat": {
+      "a": 0.9821513295173645,
+      "b": -6.23381233215332
+    },
+    "fraudsense": {
+      "a": 1.0832523538936005,
+      "b": -3.3536581646426176
+    }
+  },
+  "ensemble_weight_gat": 0.25,
+  "conformal": {
+    "fraud": {
+      "qhat": 0.999200990227889,
+      "n_cal": 1036,
+      "p_min": 0.0007990097721110034
+    },
+    "legit": {
+      "qhat": 0.0004772263438397317,
+      "n_cal": 964488,
+      "p_max": 0.0004772263438397317
+    }
+  },
+  "theta_hold": 0.016739867338388018,
+  "theta_challenge": 0.0007990097721110034,
+  "high_value_threshold_inr": 50000.0,
+  "tx_encoder": {
+    "mean": [
+      2.477826416658173,
+      7.624618986159398e-05,
+      0.009328028182385463,
+      0.5622463355111996,
+      0.11794245850817747,
+      2.012700920007189,
+      1.1904765183664,
+      0.8313813136837357,
+      1.8153486911332648,
+      2.1176944584601953,
+      2.581647852295489,
+      0.6636413001723888,
+      4.682831221583507,
+      0.12456202494976663,
+      0.40084599140734123,
+      0.9723608007464138,
+      1.973494511930906,
+      1.75106135637041,
+      0.6329617825862677,
+      0.8522176961573191,
+      1.5457338704511945,
+      0.9391930423738489,
+      0.20309905537586959,
+      1.1710584420599075,
+      0.4108762649906486,
+      0.7522009772819065,
+      4.982967516069843,
+      0.69425689290295
+    ],
+    "std": [
+      0.2784079125459621,
+      0.0072703891111656534,
+      0.07986766591909804,
+      0.27129147245337715,
+      0.2604641625859948,
+      1.0611053624505702,
+      0.600435068588092,
+      1.538980532249753,
+      2.2150161268947572,
+      1.174336119768452,
+      2.4252188759900193,
+      1.4378057984022663,
+      3.0562879473400426,
+      0.38584154479038574,
+      0.5114157231748853,
+      0.6998341784312117,
+      1.1485590950694435,
+      0.9636983226425159,
+      0.7969117856793306,
+      0.9504259449214207,
+      1.3037906147175122,
+      1.4078578692330097,
+      0.3154820791689442,
+      0.9434429973562523,
+      0.541130072223886,
+      1.5896781927019576,
+      2.9100264927290533,
+      1.4073444424571964
+    ],
+    "numeric": [
+      "log_amount",
+      "amount_round",
+      "currency_mismatch",
+      "cross_bank",
+      "self_transfer",
+      "hour",
+      "weekday",
+      "src_out_cnt_1h",
+      "src_out_cnt_24h",
+      "src_out_amt_24h",
+      "src_out_cnt_all",
+      "src_amt_ratio",
+      "src_mins_since_out",
+      "src_fmt_share",
+      "dst_in_cnt_1h",
+      "dst_in_cnt_24h",
+      "dst_in_amt_24h",
+      "dst_in_cnt_all",
+      "dst_out_cnt_24h",
+      "src_in_cnt_24h",
+      "src_in_amt_24h",
+      "passthrough_ratio",
+      "new_pair",
+      "pair_prior_cnt",
+      "dst_new_senders_24h",
+      "src_new_payees_24h",
+      "dst_mins_since_in",
+      "dst_amt_ratio"
+    ]
+  },
+  "typical_legit_feature_values": {
+    "log_amount": 11.031356811523438,
+    "amount_round": 0.0,
+    "currency_mismatch": 0.0,
+    "cross_bank": 1.0,
+    "self_transfer": 0.0,
+    "hour": 11.0,
+    "weekday": 3.0,
+    "fmt_code": 3.0,
+    "currency_code": 10.0,
+    "src_out_cnt_1h": 1.0,
+    "src_out_cnt_24h": 5.0,
+    "src_out_amt_24h": 13.517524719238281,
+    "src_out_cnt_all": 38.0,
+    "src_amt_ratio": 0.10915344208478928,
+    "src_mins_since_out": 17.0,
+    "src_fmt_share": 0.37837839126586914,
+    "dst_in_cnt_1h": 1.0,
+    "dst_in_cnt_24h": 2.0,
+    "dst_in_amt_24h": 11.892314910888672,
+    "dst_in_cnt_all": 20.0,
+    "dst_out_cnt_24h": 0.0,
+    "src_in_cnt_24h": 2.0,
+    "src_in_amt_24h": 10.25046443939209,
+    "passthrough_ratio": 0.02729758247733116,
+    "new_pair": 0.0,
+    "pair_prior_cnt": 14.0,
+    "dst_new_senders_24h": 0.0,
+    "src_new_payees_24h": 0.0,
+    "dst_mins_since_in": 24.0,
+    "dst_amt_ratio": 0.185767263174057
+  },
+  "feature_descriptions": {
+    "log_amount": "Transaction amount (log INR)",
+    "amount_round": "Amount is a round figure",
+    "currency_mismatch": "Paid and received currencies differ",
+    "cross_bank": "Payer and payee banks differ",
+    "self_transfer": "Payer and payee are the same account",
+    "hour": "Hour of day",
+    "weekday": "Day of week",
+    "fmt_code": "Payment format",
+    "currency_code": "Payment currency",
+    "src_out_cnt_1h": "Payer's payments in the previous hour",
+    "src_out_cnt_24h": "Payer's payments in the previous 24 h",
+    "src_out_amt_24h": "Payer's outflow in the previous 24 h (log INR)",
+    "src_out_cnt_all": "Payer's total prior payments",
+    "src_amt_ratio": "Amount vs payer's average prior payment",
+    "src_mins_since_out": "Minutes since payer's previous payment",
+    "src_fmt_share": "Share of payer's prior payments using this format",
+    "dst_in_cnt_1h": "Payments received by payee in the previous hour",
+    "dst_in_cnt_24h": "Payments received by payee in the previous 24 h",
+    "dst_in_amt_24h": "Payee's inflow in the previous 24 h (log INR)",
+    "dst_in_cnt_all": "Payee's total prior receipts",
+    "dst_out_cnt_24h": "Payee's onward payments in the previous 24 h",
+    "src_in_cnt_24h": "Payer's receipts in the previous 24 h",
+    "src_in_amt_24h": "Payer's inflow in the previous 24 h (log INR)",
+    "passthrough_ratio": "Payer's 24 h outflow / inflow (funds passed straight through)",
+    "new_pair": "First ever payment from this payer to this payee",
+    "pair_prior_cnt": "Prior payments on this payer-payee pair",
+    "dst_new_senders_24h": "New distinct senders to payee in 24 h (fan-in)",
+    "src_new_payees_24h": "New distinct payees of payer in 24 h (fan-out)",
+    "dst_mins_since_in": "Minutes since payee last received funds",
+    "dst_amt_ratio": "Amount vs payee's average prior receipt"
+  },
+  "embedding_snapshot_minute": 14400,
+  "gat_training": {
+    "history": [
+      {
+        "step": 20,
+        "loss": 0.8721986413002014,
+        "val_auc": 0.9101532696177063,
+        "sec": 39,
+        "skipped": 1
+      },
+      {
+        "step": 40,
+        "loss": 0.4491790533065796,
+        "val_auc": 0.9733467806841046,
+        "sec": 83,
+        "skipped": 1
+      },
+      {
+        "step": 60,
+        "loss": 0.6189845204353333,
+        "val_auc": 0.9746267605633803,
+        "sec": 128,
+        "skipped": 1
+      },
+      {
+        "step": 80,
+        "loss": 0.2981817424297333,
+        "val_auc": 0.9814569751844399,
+        "sec": 173,
+        "skipped": 1
+      },
+      {
+        "step": 120,
+        "loss": 0.4679959714412689,
+        "val_auc": 0.983240174379611,
+        "sec": 261,
+        "skipped": 2
+      },
+      {
+        "step": 140,
+        "loss": 0.38289904594421387,
+        "val_auc": 0.9817063715627096,
+        "sec": 305,
+        "skipped": 2
+      },
+      {
+        "step": 160,
+        "loss": 0.3004932701587677,
+        "val_auc": 0.9858446680080484,
+        "sec": 349,
+        "skipped": 2
+      },
+      {
+        "step": 180,
+        "loss": 0.3789237439632416,
+        "val_auc": 0.9833606639839035,
+        "sec": 393,
+        "skipped": 2
+      },
+      {
+        "step": 200,
+        "loss": 0.3437395393848419,
+        "val_auc": 0.9854906773977197,
+        "sec": 435,
+        "skipped": 2
+      },
+      {
+        "step": 220,
+        "loss": 0.2301025539636612,
+        "val_auc": 0.9861694500335345,
+        "sec": 497,
+        "skipped": 2
+      },
+      {
+        "step": 240,
+        "loss": 0.29576486349105835,
+        "val_auc": 0.9852815895372234,
+        "sec": 550,
+        "skipped": 2
+      },
+      {
+        "step": 260,
+        "loss": 0.20597705245018005,
+        "val_auc": 0.9860506371562711,
+        "sec": 607,
+        "skipped": 2
+      },
+      {
+        "step": 280,
+        "loss": 0.35784390568733215,
+        "val_auc": 0.9851180583501006,
+        "sec": 655,
+        "skipped": 2
+      },
+      {
+        "step": 300,
+        "loss": 0.29948851466178894,
+        "val_auc": 0.9859385311871228,
+        "sec": 706,
+        "skipped": 2
+      },
+      {
+        "step": 320,
+        "loss": 0.2673945426940918,
+        "val_auc": 0.9859787726358149,
+        "sec": 748,
+        "skipped": 2
+      },
+      {
+        "step": 340,
+        "loss": 0.3271755874156952,
+        "val_auc": 0.9865919181757209,
+        "sec": 793,
+        "skipped": 2
+      },
+      {
+        "step": 360,
+        "loss": 0.32689547538757324,
+        "val_auc": 0.9864124077800134,
+        "sec": 837,
+        "skipped": 2
+      },
+      {
+        "step": 380,
+        "loss": 0.28387799859046936,
+        "val_auc": 0.98657384305835,
+        "sec": 881,
+        "skipped": 2
+      },
+      {
+        "step": 400,
+        "loss": 0.22387610375881195,
+        "val_auc": 0.9864467136150235,
+        "sec": 928,
+        "skipped": 2
+      }
+    ],
+    "best_step": 340,
+    "best_val_auc": 0.9865919181757209,
+    "skipped_steps": 2
+  },
+  "reference_stats": {
+    "overall_rate": 0.0007787200735259491,
+    "fmt_rate": {
+      "ACH": 0.005787,
+      "Bitcoin": 0.000365,
+      "Cash": 0.000216,
+      "Cheque": 0.000183,
+      "Credit Card": 0.000156,
+      "Reinvestment": 0.0,
+      "Wire": 0.0
+    }
+  }
+}

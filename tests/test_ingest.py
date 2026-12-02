@@ -4,7 +4,18 @@ Unit tests for data loaders (PaySim, IEEE-CIS, European) and chronological repla
 
 from datetime import UTC, datetime
 
+import pytest
+
 import pandas as pd
+
+from fraudsense.config import get_project_root
+
+# Legacy prototype loaders (PaySim / IEEE-CIS / European). The deployed model uses
+# IBM AMLworld (fraudsense.aml); these tests run only if the old CSVs are present.
+_RAW = get_project_root() / "data" / "raw"
+needs_paysim = pytest.mark.skipif(not (_RAW / "PS_20174392719_1491204439457_log.csv").exists(), reason="PaySim CSV not downloaded")
+needs_ieee = pytest.mark.skipif(not (_RAW / "train_transaction.csv").exists(), reason="IEEE-CIS CSV not downloaded")
+needs_european = pytest.mark.skipif(not (_RAW / "creditcard.csv").exists(), reason="European card CSV not downloaded")
 
 from fraudsense.ingest.european_loader import load_european
 from fraudsense.ingest.ieee_loader import load_ieee
@@ -13,6 +24,7 @@ from fraudsense.ingest.replay import EventReplayEngine
 from fraudsense.ingest.schema import UNIFIED_COLUMNS, TransactionEvent
 
 
+@needs_paysim
 def test_load_paysim_sample():
     """Verify PaySim dataset loader produces valid canonical schema."""
     events = load_paysim(n_rows=50)
@@ -37,6 +49,7 @@ def test_load_paysim_sample():
         assert col in df.columns
 
 
+@needs_ieee
 def test_load_ieee_sample():
     """Verify IEEE-CIS dataset loader joins tables and matches schema."""
     events = load_ieee(n_rows=50)
@@ -61,6 +74,7 @@ def test_load_ieee_sample():
         assert col in df.columns
 
 
+@needs_european
 def test_load_european_sample():
     """Verify European Credit Card dataset loader matches schema and preserves PCA meta."""
     events = load_european(n_rows=50)
@@ -86,6 +100,7 @@ def test_load_european_sample():
         assert col in df.columns
 
 
+@needs_paysim
 def test_event_replay_engine_ordering_and_masking():
     """Verify EventReplayEngine enforces chronological order and label concealment."""
     paysim_events = load_paysim(n_rows=40)

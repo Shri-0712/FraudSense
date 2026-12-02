@@ -1,0 +1,50 @@
+[00:32:02] Loading IBM AML HI-Small (Sept 1-10) ...
+[00:32:02]   train  3,248,921 rows  2,530 laundering  2022-09-01 00:00:00 -> 2022-09-06 23:59:00
+[00:32:02]   val_a    482,751 rows    497 laundering  2022-09-07 00:00:00 -> 2022-09-07 23:59:00
+[00:32:02]   val_b    482,773 rows    539 laundering  2022-09-08 00:00:00 -> 2022-09-08 23:59:00
+[00:32:02]   test     862,792 rows    956 laundering  2022-09-09 00:00:00 -> 2022-09-10 23:59:00
+[00:32:08] gbdt_baseline: 145 trees, 16 features, test AUC 0.9754 [6s]
+[00:32:16] gbdt_graph: 142 trees, 30 features, test AUC 0.9834 [8s]
+[00:32:16] Building temporal edge stream for the GAT ...
+[00:32:22]   515,078 account nodes, 1,015,069 directed account pairs, tx-feature dim 50
+[00:32:22] Training GAT for 400 steps ...
+[00:33:02]   step   20 loss 0.8722 val-AUC(stale snapshot) 0.9102 skipped 1 [39s]
+[00:33:45]   step   40 loss 0.4492 val-AUC(stale snapshot) 0.9733 skipped 1 [83s]
+[00:34:30]   step   60 loss 0.6190 val-AUC(stale snapshot) 0.9746 skipped 1 [128s]
+[00:35:16]   step   80 loss 0.2982 val-AUC(stale snapshot) 0.9815 skipped 1 [173s]
+[00:36:44]   step  120 loss 0.4680 val-AUC(stale snapshot) 0.9832 skipped 2 [261s]
+[00:37:28]   step  140 loss 0.3829 val-AUC(stale snapshot) 0.9817 skipped 2 [305s]
+[00:38:12]   step  160 loss 0.3005 val-AUC(stale snapshot) 0.9858 skipped 2 [349s]
+[00:38:55]   step  180 loss 0.3789 val-AUC(stale snapshot) 0.9834 skipped 2 [393s]
+[00:39:37]   step  200 loss 0.3437 val-AUC(stale snapshot) 0.9855 skipped 2 [435s]
+[00:40:39]   step  220 loss 0.2301 val-AUC(stale snapshot) 0.9862 skipped 2 [497s]
+[00:41:33]   step  240 loss 0.2958 val-AUC(stale snapshot) 0.9853 skipped 2 [550s]
+[00:42:29]   step  260 loss 0.2060 val-AUC(stale snapshot) 0.9861 skipped 2 [607s]
+[00:43:18]   step  280 loss 0.3578 val-AUC(stale snapshot) 0.9851 skipped 2 [655s]
+[00:44:08]   step  300 loss 0.2995 val-AUC(stale snapshot) 0.9859 skipped 2 [706s]
+[00:44:50]   step  320 loss 0.2674 val-AUC(stale snapshot) 0.9860 skipped 2 [748s]
+[00:45:35]   step  340 loss 0.3272 val-AUC(stale snapshot) 0.9866 skipped 2 [793s]
+[00:46:19]   step  360 loss 0.3269 val-AUC(stale snapshot) 0.9864 skipped 2 [837s]
+[00:47:03]   step  380 loss 0.2839 val-AUC(stale snapshot) 0.9866 skipped 2 [881s]
+[00:47:50]   step  400 loss 0.2239 val-AUC(stale snapshot) 0.9864 skipped 2 [928s]
+[00:47:50]   GAT trained: 50,625 parameters, best step 340 [928s]
+[00:47:50] GAT inference with hourly graph refresh (val_a, val_b, test) ...
+[00:48:14]   inferred 24/96 snapshots [24s]
+[00:48:37]   inferred 48/96 snapshots [47s]
+[00:49:02]   inferred 72/96 snapshots [72s]
+[00:49:26]   inferred 96/96 snapshots [96s]
+[00:49:30] Ensemble weight on GAT chosen on val_a: w = 0.25 (val_a PR-AUC 0.5845)
+[00:49:30] Conformal (alpha=0.10) on val_a+val_b: FRAUD in set iff p >= 0.0008; LEGIT in set iff p <= 0.0005
+[00:49:31] HOLD threshold chosen on val_b by payoff (legit hold-rate <= 0.5%): theta_hold = 0.0167
+[00:49:32] TEST gbdt_baseline  roc_auc=0.9754 pr_auc=0.2772 recall_at_0.1pct_fpr=0.3379 recall_at_0.5pct_fpr=0.5659 recall_at_1pct_fpr=0.637 brier=0.000921 ece=0.000145
+[00:49:32] TEST gbdt_graph     roc_auc=0.9834 pr_auc=0.4605 recall_at_0.1pct_fpr=0.5073 recall_at_0.5pct_fpr=0.6935 recall_at_1pct_fpr=0.7312 brier=0.000768 ece=0.000256
+[00:49:32] TEST gat            roc_auc=0.9829 pr_auc=0.2424 recall_at_0.1pct_fpr=0.3264 recall_at_0.5pct_fpr=0.5889 recall_at_1pct_fpr=0.7008 brier=0.000959 ece=0.000384
+[00:49:33] TEST fraudsense     roc_auc=0.9846 pr_auc=0.4855 recall_at_0.1pct_fpr=0.5199 recall_at_0.5pct_fpr=0.7207 recall_at_1pct_fpr=0.7615 brier=0.000753 ece=0.000248
+[00:49:33] Conformal on test: {"alpha": 0.09999999999999998, "target_coverage": 0.9, "method": "class-conditional (Mondrian) split conformal, s(x,y) = 1 - p_y, calibrated on val_a + val_b (Sept 7-8)", "p_min_fraud": 0.000799, "p_max_legit": 0.000477, "test_marginal_coverage": 0.89431, "test_fraud_coverage": 0.9142, "test_legit_coverage": 0.89428, "singleton_rate": 0.96511, "ambiguous_set_rate": 0.0, "empty_set_rate": 0.03489, "singleton_accuracy": 0.92664}
+[00:49:33] ROUTER fraudsense_router            {"allow_rate": 0.89334, "challenge_rate": 0.09704, "hold_rate": 0.00961, "fraud_held": 0.7573, "fraud_challenged_or_held": 0.955, "fraud_missed_allowed": 0.045, "legit_hold_rate": 0.00878, "legit_challenge_rate": 0.09693, "hold_precision": 0.0873, "fraud_amount_stopped_pct": 0.8319, "net_payoff_inr_per_10k_tx": 214073623.0}
+[00:49:33] ROUTER always_allow                 {"allow_rate": 1.0, "challenge_rate": 0.0, "hold_rate": 0.0, "fraud_held": 0.0, "fraud_challenged_or_held": 0.0, "fraud_missed_allowed": 1.0, "legit_hold_rate": 0.0, "legit_challenge_rate": 0.0, "hold_precision": 0.0, "fraud_amount_stopped_pct": 0.0, "net_payoff_inr_per_10k_tx": -365171510.0}
+[00:49:33] ROUTER gbdt_baseline_same_volume    {"allow_rate": 0.89334, "challenge_rate": 0.09704, "hold_rate": 0.00961, "fraud_held": 0.6308, "fraud_challenged_or_held": 0.9205, "fraud_missed_allowed": 0.0795, "legit_hold_rate": 0.00893, "legit_challenge_rate": 0.09683, "hold_precision": 0.0727, "fraud_amount_stopped_pct": 0.6253, "net_payoff_inr_per_10k_tx": 118559488.0}
+[00:49:33] ROUTER gbdt_graph_same_volume       {"allow_rate": 0.89334, "challenge_rate": 0.09704, "hold_rate": 0.00961, "fraud_held": 0.7228, "fraud_challenged_or_held": 0.9477, "fraud_missed_allowed": 0.0523, "legit_hold_rate": 0.00882, "legit_challenge_rate": 0.0969, "hold_precision": 0.0833, "fraud_amount_stopped_pct": 0.5208, "net_payoff_inr_per_10k_tx": 106905864.0}
+[00:49:33] ROUTER gat_same_volume              {"allow_rate": 0.89334, "challenge_rate": 0.09704, "hold_rate": 0.00961, "fraud_held": 0.6841, "fraud_challenged_or_held": 0.9425, "fraud_missed_allowed": 0.0575, "legit_hold_rate": 0.00887, "legit_challenge_rate": 0.09686, "hold_precision": 0.0788, "fraud_amount_stopped_pct": 0.9761, "net_payoff_inr_per_10k_tx": 262442785.0}
+[00:49:33] By pattern type: {"BIPARTITE": {"tx": 44, "held": 0.909, "held_or_challenged": 1.0}, "CYCLE": {"tx": 55, "held": 0.927, "held_or_challenged": 1.0}, "FAN-IN": {"tx": 57, "held": 0.965, "held_or_challenged": 1.0}, "FAN-OUT": {"tx": 65, "held": 1.0, "held_or_challenged": 1.0}, "GATHER-SCATTER": {"tx": 127, "held": 0.945, "held_or_challenged": 1.0}, "RANDOM": {"tx": 43, "held": 0.93, "held_or_challenged": 1.0}, "SCATTER-GATHER": {"tx": 110, "held": 1.0, "held_or_challenged": 1.0}, "STACK": {"tx": 84, "held": 0.905, "held_or_challenged": 1.0}, "UNANNOTATED_LAUNDERING": {"tx": 371, "held": 0.45, "held_or_challenged": 0.884}}
+[00:49:34] Latency: {'p50': 2.481, 'p99': 4.366, 'note': 'Model inference only (GBDT + GAT risk head with cached node embeddings); excludes feature lookups and HTTP.'}

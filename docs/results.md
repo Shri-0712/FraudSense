@@ -1,96 +1,97 @@
-﻿# FraudSense Model Evaluation Benchmarks
+﻿# FraudSense results (IBM AMLworld HI-Small)
 
-> **NOTICE**: Research capstone benchmark comparison. All evaluations are performed under identical time-ordered splits, operational payoff parameters ($\alpha=1.0, \lambda=0.2, \gamma=0.9, u=5, c_a=150, h=300, \rho=0.01$), and simulated financial conditions.
+Model `fraudsense-20261203-0049`. Every number on this page comes from `reports/model_metrics.json`
+and `reports/pattern_validation.json`, produced by `scripts/train_models.py` and
+`scripts/validate_patterns.py`. Test = 9–10 Sept 2022: 862,792 payments, 956 laundering (0.11 %).
+Nothing on these days was used for fitting or for choosing thresholds.
 
----
+## 1. Ranking quality
 
-## 1. Summary of Model Progression
+| Model | ROC-AUC | PR-AUC | Recall @ 0.1 % FPR | Recall @ 1 % FPR | Brier |
+|---|---|---|---|---|---|
+| GBDT, payment + payer history only (no graph) | 0.9754 | 0.277 | 0.338 | 0.637 | 0.000921 |
+| GBDT + 14 relational features | 0.9834 | 0.461 | 0.507 | 0.731 | 0.000768 |
+| GAT alone (64-d embeddings + MLP head) | 0.9829 | 0.242 | 0.326 | 0.701 | 0.000959 |
+| **Ensemble 0.25 × GAT + 0.75 × GBDT (deployed)** | **0.9846** | **0.486** | **0.520** | **0.762** | **0.000753** |
 
-| Model | Graph Features | Conformal Sets | Policy Mechanism | PR-AUC | Cost per 10,000 (INR) | Total Test Reward (INR) | Primary Operating Action Distribution | Fast-Path Latency (p99) |
-|---|---|---|---|---|---|---|---|---|
-| **Baseline A (GBDT Tabular)** | None | No | GBDT + Tuned Thresholds | **1.000** | **-₹5,687,833.57** | **+₹5,687,833.57** | ALLOW: 99.62%, HOLD: 0.38% | < 0.1 ms |
-| **Baseline B (Cost-Sensitive)** | None | No | Bayes-Optimal Cost Minimizer | — | -₹5,558,269.92 | +₹5,558,269.92 | ALLOW: 66.82%, CHAL: 32.59%, HOLD: 0.59% | < 0.1 ms |
-| **Risk Head Alone (GAT + MLP)** | 64-dim GAT | No | Calibrated Temperature ($T=1.40$) | 0.403 | -₹5,574,204.84 | +₹5,574,204.84 | CHAL: 96.42%, ALLOW: 3.12%, HOLD: 0.46% | < 0.1 ms |
-| **Full Pipeline (GAT + Conformal + DQN + Mask)** | 64-dim GAT | **Yes (Coverage 96.8%)** | Policy Mask + DQN + Override | 0.403 | -₹5,463,307.63 | +₹5,463,307.63 | CHAL: 97.06%, ALLOW: 1.94%, HOLD: 1.00% | **0.082 ms** |
+A random model scores PR-AUC ≈ 0.001 here. Graph information lifts PR-AUC from 0.277 to 0.486 (+75 %),
+and the GAT adds to the relational GBDT (0.461 → 0.486). The ensemble weight was chosen on 7 Sept only.
 
-*(Negative cost indicates positive net financial payoff / prevented fraud losses under Section 6 parameters).*
+## 2. Confidence: calibration and conformal sets
 
-> **Critical Empirical Finding on DQN Necessity**:
-> Under the PaySim tabular distribution, **Baseline A (GBDT with tuned thresholds) achieves the lowest operational cost (-₹5,687,833.57)**, outperforming both the Risk Head alone and the DQN-driven Full Pipeline.
-> We do **not** claim that the DQN is superior for static tabular fraud classification. The primary role of the Full Pipeline is not raw unconstrained profit maximization, but rather:
-> 1. Providing a split-conformal prediction-set estimate, subject to exchangeability and data-quality assumptions; this snapshot alone does not establish reliable coverage.
-> 2. Applying prototype workflow guardrails (case-record prerequisites and configurable supervisor review for high-value release recommendations). These are not established here as regulatory mandates.
-> 3. Sub-0.1ms fast-path arbitration without LLM latency.
+Platt calibration was fitted on 7 Sept. Class-conditional split conformal (α = 0.10) was calibrated on 7–8 Sept.
 
-*(Negative cost indicates positive net financial payoff / prevented fraud losses).*
+| | Test |
+|---|---|
+| Laundering payments whose set contains FRAUD | 91.4 % |
+| Legitimate payments whose set contains LEGIT | 89.4 % |
+| Single-label sets / their accuracy | 96.5 % / 92.7 % |
+| Empty sets (routed to CHALLENGE) | 3.5 % |
 
----
+Both classes are close to the 90 % target, so the conformal guarantee holds on unseen days.
 
-## 2. Phase 2 Baseline Analysis
+## 3. Routing decisions (same payoff parameters for every row)
 
-### Baseline A: Tabular Gradient-Boosted Trees (LightGBM/HistGBDT)
-- **Feature Set**: 18 causal streaming account features (amounts, velocities in 1h/24h/72h windows, payee diversity, channel indicators, balance transition error).
-- **Threshold Tuning**: Tuned via grid search on held-out validation split ($\theta_{\text{challenge}} = 0.50, \theta_{\text{hold}} = 0.55$).
-- **Performance on Test Split**:
-  - Test set size: 10,000 transactions (6 actual frauds).
-  - PR-AUC: 1.000
-  - Recall at 0.5% False-Hold Rate: 100.0%
-  - Recall at 1.0% False-Hold Rate: 100.0%
-  - Action Distribution: ALLOW 99.62%, HOLD 0.38%, CHALLENGE 0.00%.
-  - Total Reward on Test Split: +₹5,687,833.57 (Net prevented fraud loss).
+| Policy | Laundering held | Held or challenged | Missed | Legit held | Legit challenged | Laundered value held | Net payoff / 10k payments |
+|---|---|---|---|---|---|---|---|
+| **FraudSense router** | **75.7 %** | **95.5 %** | **4.5 %** | 0.88 % | 9.7 % | **83.2 %** | **₹21.4 Cr** |
+| Baseline GBDT, same hold volume | 63.1 % | 92.1 % | 8.0 % | 0.89 % | 9.7 % | 62.5 % | ₹11.9 Cr |
+| GBDT + relational, same volume | 72.3 % | 94.8 % | 5.2 % | 0.88 % | 9.7 % | 52.1 % | ₹10.7 Cr |
+| GAT alone, same volume | 68.4 % | 94.3 % | 5.8 % | 0.89 % | 9.7 % | 97.6 % | ₹26.2 Cr |
+| Allow everything | 0 % | 0 % | 100 % | 0 % | 0 % | 0 % | −₹36.5 Cr |
 
-### Baseline B: Bayes-Optimal Cost-Sensitive Decision Model
-- **Mechanism**: Calculates expected cost across candidate actions $a \in \{\text{ALLOW}, \text{CHALLENGE}, \text{HOLD\_FOR\_REVIEW}\}$ directly using predicted fraud probability $\hat{p}$ and transaction amount $A$:
-  $$\mathbb{E}[\text{Cost}(\text{ALLOW})] = \hat{p} \cdot \alpha \cdot A$$
-  $$\mathbb{E}[\text{Cost}(\text{CHALLENGE})] = \hat{p} \cdot \lambda \cdot A + (1 - \hat{p}) \cdot u$$
-  $$\mathbb{E}[\text{Cost}(\text{HOLD})] = \hat{p} \cdot (c_a - \gamma \cdot A) + (1 - \hat{p}) \cdot (h + \rho \cdot A)$$
-- **Performance on Test Split**:
-  - Cost per 10,000 payments: -₹5,558,269.92
-  - Action Distribution: ALLOW 66.82%, CHALLENGE 32.59%, HOLD 0.59%.
-- **Key Observation**:
-  Baseline B proactively utilizes the low-friction **`CHALLENGE`** action ($u = ₹5$) for borderline risk payments, creating a softer customer experience while protecting against false holds.
+Notes:
+- The hold threshold (0.0167) was chosen on 8 Sept for at most 0.5 % of legitimate payments held.
+  On the test days it held 0.88 %, so the false-hold rate drifted up on new data.
+- GAT-alone holds more laundered *value* because it ranks very large payments higher. It catches
+  fewer laundering payments by count. The router is amount-aware, so it captures much of that value too.
+- Hold precision is 8.7 %: about 1 in 11 held payments is laundering, at a 0.11 % base rate.
 
----
+## 4. By ground-truth laundering pattern (test)
 
-## 3. Threshold Sensitivity Table (Hold Rate vs. Missed Fraud Rate)
+| Pattern | Laundering payments | Held | Held or challenged |
+|---|---|---|---|
+| FAN-OUT | 65 | 100 % | 100 % |
+| SCATTER-GATHER | 110 | 100 % | 100 % |
+| FAN-IN | 57 | 96.5 % | 100 % |
+| GATHER-SCATTER | 127 | 94.5 % | 100 % |
+| RANDOM | 43 | 93.0 % | 100 % |
+| CYCLE | 55 | 92.7 % | 100 % |
+| BIPARTITE | 44 | 90.9 % | 100 % |
+| STACK | 84 | 90.5 % | 100 % |
+| Laundering with no pattern label | 371 | 45.0 % | 88.4 % |
 
-*Extracted from `reports/threshold_sensitivity.csv` on the test split:*
+## 5. Pattern detectors vs ground truth
 
-| Threshold ($\theta$) | Hold Rate (%) | Missed Fraud Rate (%) |
-|---|---|---|
-| **0.05** | 0.46% | 0.0% |
-| **0.10** | 0.42% | 0.0% |
-| **0.20** | 0.42% | 0.0% |
-| **0.30** | 0.41% | 0.0% |
-| **0.40** | 0.39% | 0.0% |
-| **0.50** | 0.38% | 0.0% |
-| **0.55** | 0.38% | 0.0% |
-| **0.60** | 0.38% | 0.0% |
-| **0.70** | 0.38% | 0.0% |
-| **0.80** | 0.35% | 0.0% |
-| **0.90** | 0.28% | 0.0% |
-| **0.95** | 0.19% | 16.7% |
+| Ground-truth type | Attempts | Detected by matching detector | Any structure detected |
+|---|---|---|---|
+| CYCLE | 54 | 77.8 % | 88.9 % |
+| FAN-OUT | 48 | 50.0 % | 79.2 % |
+| FAN-IN | 40 | 55.0 % | 82.5 % |
+| SCATTER-GATHER | 44 | 50.0 % | 95.5 % |
+| GATHER-SCATTER | 51 | 49.0 % | 82.4 % |
+| STACK | 40 | 52.5 % | 82.5 % |
+| BIPARTITE | 45 | 42.2 % | 73.3 % |
+| RANDOM | 41 | 78.0 % | 78.0 % |
 
-At the tuned threshold $\theta = 0.55$, the model achieves zero missed frauds while maintaining a strict hold rate of 0.38%, The 1.0% comparison point is an internal experiment setting, not a regulatory ceiling. The test split contains only six frauds, so the result is highly uncertain and must not be generalized without repeated, larger, leakage-audited evaluation.
+On a random sample of 3,000 legitimate payments, the detectors fire at these rates: cycle 0.07 %,
+scatter-gather 0.03 %, pass-through 1.3 %, burst 2.4 %, fan-in 3.6 %, layering 4.8 %, fan-out 5.8 %.
+Any detector fires on 14 % of them. Patterns are evidence for the analyst; the risk score comes from the model.
 
----
+## 6. Latency
 
-## 4. Phase 3: GAT Encoder, Calibrated Risk Head & Conformal Coverage
+Model inference is 2.5 ms at p50 and 4.4 ms at p99 per payment (CPU, cached node embeddings).
+Through the API, live feature computation adds about 10 ms. Explanations (occlusion over 12
+feature groups) add about 40 ms and run only when asked for.
 
-- **GAT Encoder**: 2 layers, 4 heads, output dimension 64. Encodes 78,499 account nodes and 50,000 temporal transaction edges.
-- **Risk Head Calibration**:
-  - Input: Concatenation of 64-dim GAT representation and 18-dim tabular streaming features (82 dimensions).
-  - Learned Temperature: $T = 1.3998$ (calibrated via L-BFGS on validation negative log-likelihood).
-- **Split Conformal Prediction Metrics (Target Coverage = 90.0%)**:
-  - **Empirical Coverage on Test Split**: **96.81%** (Exceeds nominal 90% finite-sample target; coverage gap = +6.81%).
-  - **Quantile Threshold $\hat{q}$**: $0.4433$
-  - **Mean Set Size**: $1.00$
-  - **Singleton Rate**: $100.0\%$
-  - **Cost per 10,000 Payments**: -₹5,189,532.59 (Total net prevented fraud payoff = +₹5.19M per 10k payments).
-  - **Action Distribution under Conformal Set Rules**:
-    - `ALLOW`: 44.25%
-    - `CHALLENGE`: 53.84% (soft verification protects customer trust)
-    - `HOLD_FOR_REVIEW`: 1.91% (strict fraud containment)
+## 7. Comparison with the Phase II presentation
 
-
-
+| Deck claim | Status now |
+|---|---|
+| PaySim data, AUC 0.967 | Replaced by IBM AMLworld (graph-structured, with pattern labels). Test ROC-AUC 0.985, PR-AUC 0.486. |
+| GAT risk head | Trained (50,625 parameters) and deployed in the ensemble. Alone it reaches ROC-AUC 0.983. |
+| Conformal coverage 96.81 % | 91.4 % laundering and 89.4 % legitimate on unseen days, against a 90 % target. |
+| Fast path 0.082 ms | 2.5 ms p50 for model inference. The earlier figure did not include a real model. |
+| DQN policy | Not used. A transparent expected-payoff router with thresholds chosen on validation days replaced it. |
+| "Always challenge ≥ ₹50,000" | Dropped as a routing rule because 54 % of payments exceed ₹50k. Kept as the supervisor gate for releasing a hold (FS-RULE-SUP-01). |
+| 63 tests | 70 pass, 4 legacy loader tests skip without PaySim/IEEE files. |

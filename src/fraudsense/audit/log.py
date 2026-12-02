@@ -27,6 +27,14 @@ class PaymentEventRecord(Base):
     device_id = Column(String, nullable=False)
     label = Column(Integer, nullable=True)
     meta_json = Column(Text, nullable=True)
+    # IBM AMLworld fields (nullable so legacy callers keep working)
+    amount_paid = Column(Float, nullable=True)
+    currency = Column(String, nullable=True)
+    payer_bank = Column(String, nullable=True)
+    payee_bank = Column(String, nullable=True)
+    pattern_type = Column(String, nullable=True)   # ground-truth laundering structure, if annotated
+    attempt_id = Column(Integer, nullable=True)
+    split = Column(String, nullable=True)          # train / val_a / val_b / test / live
 
 
 class FeatureSnapshotRecord(Base):
@@ -45,6 +53,10 @@ class ScoreRecord(Base):
     conformal_set_json = Column(Text, nullable=False)
     model_version = Column(String, nullable=False)
     latency_ms = Column(Float, nullable=False)
+    p_gbdt = Column(Float, nullable=True)
+    p_gat = Column(Float, nullable=True)
+    p_baseline = Column(Float, nullable=True)
+    risk_band = Column(String, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
 
@@ -57,7 +69,56 @@ class DecisionRecord(Base):
     policy_clauses_json = Column(Text, nullable=False)
     is_fail_safe = Column(Boolean, default=False)
     was_overridden = Column(Boolean, default=False)
+    reasons_json = Column(Text, nullable=True)     # full reasoning bundle (drivers, patterns, clauses)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+
+
+class AccountProfileRecord(Base):
+    __tablename__ = "account_profile"
+    account_id = Column(String, primary_key=True)
+    bank_id = Column(String, nullable=True)
+    bank_name = Column(String, nullable=True)
+    entity_name = Column(String, nullable=True)
+    tx_out = Column(Integer, default=0)
+    tx_in = Column(Integer, default=0)
+    total_out_inr = Column(Float, default=0.0)
+    total_in_inr = Column(Float, default=0.0)
+    distinct_payees = Column(Integer, default=0)
+    distinct_payers = Column(Integer, default=0)
+    first_seen = Column(DateTime, nullable=True)
+    last_seen = Column(DateTime, nullable=True)
+    max_risk = Column(Float, default=0.0)
+    held_count = Column(Integer, default=0)
+    challenged_count = Column(Integer, default=0)
+    laundering_count = Column(Integer, default=0)  # ground truth (evaluation only)
+    full_history_count = Column(Integer, default=0)  # payments in the full dataset (DB may hold a subset for hubs)
+    is_hub = Column(Boolean, default=False)
+
+
+class PatternRecord(Base):
+    __tablename__ = "pattern_instance"
+    pattern_id = Column(String, primary_key=True)
+    pattern_type = Column(String, nullable=False, index=True)
+    center_account = Column(String, nullable=True, index=True)
+    accounts_json = Column(Text, nullable=False)
+    edges_json = Column(Text, nullable=False)
+    n_accounts = Column(Integer, default=0)
+    n_edges = Column(Integer, default=0)
+    score = Column(Float, default=0.0)
+    summary = Column(Text, nullable=False)
+    evidence_json = Column(Text, nullable=True)
+    first_ts = Column(DateTime, nullable=True)
+    last_ts = Column(DateTime, nullable=True)
+    total_amount_inr = Column(Float, default=0.0)
+    laundering_edge_share = Column(Float, default=0.0)   # ground truth, evaluation only
+    max_risk = Column(Float, default=0.0)
+
+
+class TransactionPatternLink(Base):
+    __tablename__ = "transaction_pattern"
+    link_id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(String, nullable=False, index=True)
+    pattern_id = Column(String, nullable=False, index=True)
 
 
 class InteractionRecord(Base):

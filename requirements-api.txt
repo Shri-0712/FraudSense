@@ -1,0 +1,10 @@
+# Lightweight dependencies for the SQLite-backed API and local policy RAG.
+# The project .venv also uses the bundled Python runtime's NumPy/Pandas.
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+sqlalchemy>=2.0.28
+pyyaml>=6.0.1
+networkx>=3.0
+numpy>=1.26.0,<3.0
+pandas>=2.2.0,<3.0
+google-genai>=1.0.0,<2.0.0

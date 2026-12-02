@@ -1,0 +1,63 @@
+{
+  "corpus_version": "0.2-rbi-2024-reviewed-summary",
+  "status": "Paraphrased summaries checked against the RBI 2024 Directions. Institutional compliance review remains required; these are not legal text or legal advice.",
+  "source_url": "https://systemhealth.rbi.org.in/Scripts/BS_ViewMasDirections.aspx_id%3D12702%281%29.html",
+  "clauses": [
+    {
+      "id": "MD-2.1.1",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "2.1.1.1–2.1.1.4",
+      "topic": "natural_justice",
+      "summary": "Before classifying a person or entity as fraudulent, the bank's approved policy must provide a detailed show-cause notice, at least 21 days to respond, examination of the response, and a reasoned order communicating the decision.",
+      "verified": true
+    },
+    {
+      "id": "MD-3.1.1",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "3.1.1",
+      "topic": "early_warning_and_red_flagging",
+      "summary": "Banks must maintain an Early Warning Signals and Red Flagging of Accounts framework. One or more early warning signals should prompt deeper fraud investigation and preventive measures.",
+      "verified": true
+    },
+    {
+      "id": "MD-3.4.2",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "3.4.2",
+      "topic": "real_time_monitoring",
+      "summary": "Banks must maintain a robust, resilient Early Warning Signals system that protects personal and financial data and monitors transactions in real time, with particular vigilance for unusual activity in non-KYC-compliant and money mule accounts to contain unauthorised or fraudulent transactions.",
+      "verified": true
+    },
+    {
+      "id": "MD-3.4.3",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "3.4.3",
+      "topic": "analytics_and_management_information",
+      "summary": "A bank's Data Analytics and Management Information unit, or another dedicated analytics function, should monitor and analyse banking and non-credit transactions, especially digital activity, to identify unusual patterns and enable timely preventive measures.",
+      "verified": true
+    },
+    {
+      "id": "MD-5.1",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "5.1",
+      "topic": "law_enforcement_reporting",
+      "summary": "Banks must immediately report specified fraud incidents to law enforcement agencies, subject to applicable laws. The Direction lists categories including fraudulent electronic banking and digital-payment transactions committed on banks.",
+      "verified": true
+    },
+    {
+      "id": "MD-6.2.2",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "6.2.2",
+      "topic": "cpfir_reporting",
+      "summary": "Banks must report payment-system-related disputed, suspected, or attempted fraudulent transactions to RBI's Central Payments Fraud Information Registry. If later concluded to be fraud committed on a bank, the incident must also be reported through FMR.",
+      "verified": true
+    },
+    {
+      "id": "MD-6.3.1",
+      "source": "RBI Fraud Risk Management Directions, 2024 (Commercial Banks and AIFIs)",
+      "para": "6.3.1",
+      "topic": "fmr_reporting",
+      "summary": "Banks must furnish an individual Fraud Monitoring Return for each fraud case, irrespective of amount, immediately and no later than 14 days after the incident or account is classified as fraud.",
+      "verified": true
+    }
+  ]
+}

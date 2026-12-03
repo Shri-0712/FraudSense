@@ -5,6 +5,9 @@ import { useRole } from '../context/RoleContext';
 import { useThresholds } from '../context/ModelContext';
 import GraphExplorer, { GraphLegend } from '../components/GraphExplorer';
 import ReasonPanel from '../components/ReasonPanel';
+import DecisionFlow from '../components/DecisionFlow';
+import { RagSteps } from '../components/RagFlow';
+import { Answer } from '../components/ChatPanel';
 import { TxTable } from './DashboardPage';
 import { STATE_LABEL } from './CasesPage';
 
@@ -61,7 +64,7 @@ export default function CaseDetailPage() {
 
         <section className="panel">
           <div className="tab-row" role="tablist">
-            {[['graph', 'Account graph'], ['payer', 'Payer history'], ['payee', 'Payee history'], ['policy', 'Policy'], ['audit', 'Audit']].map(([k, l]) => (
+            {[['graph', 'Account graph'], ['flow', 'Decision flow'], ['payer', 'Payer history'], ['payee', 'Payee history'], ['policy', 'Policy'], ['audit', 'Audit']].map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>
@@ -76,6 +79,7 @@ export default function CaseDetailPage() {
               <Link className="text-button" to={`/graph?tx=${t.event_id}`}>Open in graph explorer (playback, expand, 2 hops) →</Link>
             </>
           )}
+          {tab === 'flow' && <><DecisionFlow eventId={t.event_id} height={520} compact /><Link className="text-button" to={`/flow?tx=${t.event_id}`}>Open full screen →</Link></>}
           {tab === 'payer' && <TxTable rows={data.payer_history} />}
           {tab === 'payee' && <TxTable rows={data.payee_history} />}
           {tab === 'policy' && <PolicyTab rag={data.rag_check} clauses={reasons?.policy_clauses || []} />}
@@ -91,12 +95,16 @@ export default function CaseDetailPage() {
 }
 
 function PolicyTab({ rag, clauses }) {
+  const [showSteps, setShowSteps] = useState(false);
+  const [picked, setPicked] = useState(null);
   if (!rag) return null;
   if (rag.error) return <p className="rag-error">Policy retrieval unavailable: {rag.error}</p>;
   return (
     <div>
       <p className="source-note">Automatic question: {rag.auto_query}</p>
-      <p>{rag.answer}</p>
+      <Answer text={rag.answer} citations={(rag.clauses || []).map((c) => ({ cite: c.id, title: c.id, text: c.summary }))} />
+      {rag.steps?.length > 0 && <button type="button" className="text-button" onClick={() => setShowSteps((v) => !v)}>{showSteps ? 'Hide' : 'Show'} how the assistant retrieved this ({rag.steps.length} steps)</button>}
+      {showSteps && <RagSteps steps={rag.steps} picked={picked} onPick={setPicked} />}
       <div className="clause-grid">{rag.clauses.map((cl) => <article className="clause-card" key={cl.id}><div className="clause-meta"><strong>{cl.id}</strong><span>{(cl.topic || '').replace(/_/g, ' ')}</span></div><p>{cl.summary}</p></article>)}</div>
       {clauses.length > 0 && <p className="reason-clauses">Clauses attached by the reasoning: {clauses.map((x) => <span key={x} className="clause-tag mono">{x}</span>)}</p>}
     </div>

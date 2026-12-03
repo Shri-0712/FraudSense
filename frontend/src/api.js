@@ -2,7 +2,9 @@
 // (SQLite database built from the IBM AMLworld dataset + trained model bundle).
 // There are no mock fallbacks: if the API is down the UI says so.
 
-export const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+// Served by the API itself (port 8000) -> same origin; Vite dev server -> the API on port 8000.
+export const API_BASE = import.meta.env.VITE_API_URL
+  || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:8000` : window.location.origin);
 export const WS_URL = import.meta.env.VITE_WS_URL || API_BASE.replace(/^http/, 'ws') + '/ws/live-feed';
 
 async function request(path, options = {}) {
@@ -46,7 +48,14 @@ export const api = {
   scoreOptions: () => request('/api/score/options'),
   audit: (p) => request(`/api/audit${qs(p)}`),
   clauses: () => request('/api/policy/clauses'),
+  trace: (id) => request(`/api/transactions/${encodeURIComponent(id)}/trace`),
+  flowSummary: () => request('/api/flow/summary'),
+  assistantStatus: () => request('/api/assistant/status'),
+  chat: (question, context) => request('/api/assistant/chat', { method: 'POST', body: JSON.stringify({ question, context }) }),
 };
+
+// Decision outcome colours (status, always shown with a label): allow = green, challenge = amber, hold = red.
+export const OUTCOME_COLORS = { ALLOW: '#4fb38a', CHALLENGE: '#f2a33a', HOLD_FOR_REVIEW: '#ff5d6c' };
 
 // ---------------------------------------------------------------- formatting
 export function formatINR(val, digits = 0) {

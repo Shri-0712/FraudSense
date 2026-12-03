@@ -14,6 +14,8 @@ import AccountDetailPage from './pages/AccountDetailPage';
 import RAGPage from './pages/RAGPage';
 import LogsPage from './pages/LogsPage';
 import ReportsPage from './pages/ReportsPage';
+import DecisionFlowPage from './pages/DecisionFlowPage';
+import ChatWidget from './components/ChatWidget';
 
 function Layout({ children }) {
   const [collapsed, setCollapsed] = useState(window.innerWidth < 960);
@@ -44,12 +46,14 @@ function Guard({ module, children }) {
 
 export default function App() {
   return (
+    <>
     <Routes>
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/dashboard" element={<Guard module={['Live payments', 'Dashboard']}><DashboardPage /></Guard>} />
       <Route path="/cases" element={<Guard module={['Cases', 'Approval queue']}><CasesPage /></Guard>} />
       <Route path="/cases/:id" element={<Guard module="Case detail"><CaseDetailPage /></Guard>} />
       <Route path="/graph" element={<Guard module="Graph"><GraphPage /></Guard>} />
+      <Route path="/flow" element={<Guard module="Decision flow"><DecisionFlowPage /></Guard>} />
       <Route path="/patterns" element={<Guard module="Patterns"><PatternsPage /></Guard>} />
       <Route path="/model" element={<Guard module="Model"><ModelPage /></Guard>} />
       <Route path="/accounts/:id" element={<Guard module="Graph"><AccountDetailPage /></Guard>} />
@@ -58,5 +62,7 @@ export default function App() {
       <Route path="/reports" element={<Guard module="Reporting checklists"><ReportsPage /></Guard>} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+    <ChatWidget />
+    </>
   );
 }

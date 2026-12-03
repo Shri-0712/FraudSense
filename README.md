@@ -21,8 +21,9 @@ graph explorer backed by the database.
 | Patterns | `src/fraudsense/aml/patterns.py` | Cycle, fan-in, fan-out, scatter-gather, gather-scatter, layering chain, burst, rapid pass-through; validated against ground truth (`scripts/validate_patterns.py`). |
 | Serving | `src/fraudsense/aml/serving.py`, `live.py` | Scores a new payment from live account history; occlusion attributions → reasons. |
 | Database | `scripts/build_database.py` → `data/processed/fraudsense.db` | 660k payments around every held / laundering / sampled payment of the test days, scores, decisions, 8,295 cases, 3,023 pattern instances, account profiles, audit log. |
-| API | `app/api_server.py` | FastAPI: transactions, reasons, graph neighbourhoods, patterns, accounts, live scoring, cases, audit, policy RAG, WebSocket replay. |
-| UI | `frontend/` | React + D3: live payments, cases, case detail, **graph explorer**, patterns, model evaluation, policy, audit. |
+| Assistant | `src/fraudsense/assistant/` | RAG + Text-to-SQL over 83 documents (47 RBI-direction / internal-rule clauses, the app guide in `docs/knowledge/`, model-report facts) and the database: router → semantic cache → HyDE-style expansion → vector (MiniLM) + BM25 → RRF → cross-encoder rerank → CRAG grade (reformulate + retry) / schema linking → SQL → read-only execution / current record → Self-RAG extractive generation → self-critique → guardrails → cache write. Every answer returns the steps it ran. |
+| API | `app/api_server.py` | FastAPI: transactions, per-payment decision **trace**, reasons, graph neighbourhoods, patterns, accounts, live scoring, cases, audit, assistant chat, WebSocket replay. |
+| UI | `frontend/` | React + D3: live payments, cases, case detail, **graph explorer**, **decision flow**, patterns, model evaluation, policy assistant, audit, floating chat assistant. |
 
 ## Results (held-out test days 9–10 Sept, 862,792 payments, 956 laundering)
 
@@ -50,7 +51,7 @@ python scripts/validate_patterns.py   # -> reports/pattern_validation.json
 python scripts/build_database.py      # ~75 s -> data/processed/fraudsense.db
 
 cd frontend && npm install && npm run build && cd ..
-PYTHONPATH=src uvicorn app.api_server:app --port 8000   # UI + API at http://localhost:8000
+python scripts/serve.py                                  # UI + API at http://localhost:8000
 ```
 
 For frontend development, run `npm run dev` in `frontend/` and open http://localhost:5173
@@ -73,6 +74,17 @@ Tests: `pytest -q` (70 pass; 4 legacy PaySim/IEEE loader tests skip unless those
 - **Cases**: every held test-day payment opens a case with reasons, graph, payer/payee history,
   retrieved policy clauses and a decision form. Releasing a hold of ₹50,000 or more goes to the
   supervisor (`FS-RULE-SUP-01`).
+- **Decision flow** (`/flow?tx=TX4981122`, also a tab in each case and a button on graph edges): an n8n-style
+  canvas of every module the payment passed through (features → graph → GAT / trees → ensemble → calibration →
+  conformal set → router → policy gate → **Allow / Challenge / Hold** → settle / verification / case → policy RAG),
+  with the values each produced. The path is green for allow, amber for challenge, red for hold; untaken branches
+  are dimmed. *Play the flow* animates it; click a node for every value. Without a payment it shows the overall
+  routing shares. The trace recomputes the stored score from its components (error < 1e-6).
+- **Assistant**: the round icon (bottom-right; drag it anywhere, the position is remembered) opens a chat window
+  over the current page. It uses the case or payment on screen as context for "this", answers policy, app, model and
+  data questions with citations (hover to read them) and shows *How I answered* step by step. The **Policy** page
+  has the same chat, the full retrieval-flow canvas and the clause corpus. No external LLM is used: HyDE and
+  generation run in documented fallback modes (glossary expansion, verbatim extractive answers).
 - **Patterns** and **Model** (Fraud head role): detector validation and full evaluation.
 
 Switch roles in the top-right; each role sees its own modules.

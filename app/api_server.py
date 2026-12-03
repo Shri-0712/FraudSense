@@ -38,7 +38,8 @@ from fraudsense.aml.live import LiveFeatureStore  # noqa: E402
 from fraudsense.aml.patterns import EdgeIndex, detect_all  # noqa: E402
 from fraudsense.aml.serving import FraudModel, build_reasons  # noqa: E402
 from fraudsense.audit.log import AuditLogger, DatabaseManager  # noqa: E402
-from fraudsense.enrichment.rag import PolicyRAG  # noqa: E402
+from fraudsense.assistant import Assistant  # noqa: E402
+from fraudsense.aml.gnn import logit, sigmoid  # noqa: E402
 
 DB_PATH = ROOT / "data" / "processed" / "fraudsense.db"
 REPORTS = ROOT / "reports"
@@ -53,7 +54,7 @@ class State:
     store: LiveFeatureStore | None = None
     index: EdgeIndex | None = None
     frame: pd.DataFrame | None = None
-    rag: PolicyRAG | None = None
+    assistant: Assistant | None = None
     logger: AuditLogger | None = None
     clock_min: int = 0
     replay: list[dict] = []
@@ -144,7 +145,6 @@ async def startup() -> None:
         return
     S.db = DatabaseManager(DB_PATH)
     S.logger = AuditLogger(S.db)
-    S.rag = PolicyRAG()
     try:
         S.model = FraudModel()
         S.logger.model_version = S.model.version
@@ -160,6 +160,7 @@ async def startup() -> None:
         "SELECT p.event_id, p.ts, p.payer_id, p.payee_id, p.amount, p.channel, p.currency, p.label, "
         "s.p_fraud, d.action FROM payment_event p JOIN score_record s ON s.event_id = p.event_id "
         "JOIN decision_record d ON d.event_id = p.event_id WHERE p.split = 'test' ORDER BY p.ts")
+    S.assistant = Assistant(DB_PATH, record_provider=_record_for_context)
     print(f"[startup] {len(S.frame):,d} payments, {len(S.replay):,d} replayable, model {S.model.version} [{time.time() - t0:.1f}s]")
     asyncio.create_task(_replay_loop())
 
@@ -753,9 +754,10 @@ def get_case(case_id: str):
         top = (tx["reasons"] or {}).get("drivers", [{}])
         q = (f"What should a bank do about a {case['channel']} payment of ₹{case['amount']:,.0f} held for suspected money "
              f"mule activity ({', '.join(case['pattern_types']) or (top[0].get('label', '') if top else '')})?")
-        rag = S.rag.query(q)
-        rag_check = {"auto_query": q, "answer": rag["answer"],
-                     "clauses": [{"id": c.clause_id, "topic": c.topic, "summary": c.summary, "score": round(c.score, 3)} for c in rag["clauses"]]}
+        rag = S.assistant.ask(q, kinds={"regulation", "internal_rule"})
+        rag_check = {"auto_query": q, "answer": rag["answer"], "steps": rag["steps"],
+                     "clauses": [{"id": c["id"], "topic": (c.get("meta") or {}).get("topic") or c["title"], "summary": c["text"],
+                                  "score": c.get("relevance")} for c in rag["citations"] if c["kind"] in ("regulation", "internal_rule")]}
     except Exception as exc:  # RAG is slow-path enrichment; never block the case view
         rag_check = {"error": str(exc)}
     return {"case": case, "transaction": tx["transaction"], "reasons": tx["reasons"], "patterns": tx["patterns"],
@@ -769,7 +771,7 @@ def submit_decision(case_id: str, req: DecisionRequest):
     case = q_one("SELECT * FROM case_record WHERE case_id = :c", {"c": case_id})
     if not case:
         raise HTTPException(404, "Case not found")
-    known = {c["id"] for c in S.rag.clauses} | {"FS-RULE-SUP-01"}
+    known = {c["id"] for c in S.assistant.clauses()}
     if req.clause_id not in known:
         raise HTTPException(400, f"Unknown clause ID: {req.clause_id}")
     if not req.reason.strip():
@@ -825,30 +827,188 @@ def entity_audit(entity_id: str):
     return {"entity_id": entity_id, "events": trail, "count": len(trail)}
 
 
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=600)
+    context: dict = Field(default_factory=dict)
+
+
+def _require_assistant() -> Assistant:
+    require_ready()
+    if S.assistant is None:
+        raise HTTPException(503, "Assistant is loading")
+    return S.assistant
+
+
+@app.get("/api/assistant/status")
+def assistant_status():
+    return _require_assistant().status()
+
+
+@app.post("/api/assistant/chat")
+async def assistant_chat(req: ChatRequest):
+    a = _require_assistant()
+    out = await asyncio.to_thread(a.ask, req.question, req.context)
+    S.logger.log("ASSISTANT", "chat", "ASSISTANT_QUERY", {"route": out["route"], "cached": out.get("cached", False),
+                                                         "citations": [c["id"] for c in out["citations"]][:10]})
+    return clean(out)
+
+
+# Backwards-compatible endpoints used by older clients
 class RAGRequest(BaseModel):
     question: str
 
 
 @app.get("/api/rag/status")
 def rag_status():
-    return (S.rag or PolicyRAG()).status()
+    return assistant_status()
 
 
 @app.post("/api/rag/query")
 def rag_query(req: RAGRequest):
-    rag = S.rag or PolicyRAG()
-    out = rag.query(req.question)
-    clauses = [{"id": c.clause_id, "topic": c.topic, "summary": c.summary, "paragraph": c.paragraph, "source": c.source,
-                "verified": c.verified, "score": c.score} for c in out["clauses"]]
-    return {"question": req.question, "answer": out["answer"], "clauses": clauses, "pipeline": out["pipeline"],
-            "result": {"text": out["answer"], "clauses": clauses, "pipeline": out["pipeline"]}}
+    out = _require_assistant().ask(req.question, kinds={"regulation", "internal_rule"})
+    return clean(out)
 
 
 @app.get("/api/policy/clauses")
 def policy_clauses():
-    rag = S.rag or PolicyRAG()
-    return {"clauses": rag.clauses + [{"id": "FS-RULE-SUP-01", "topic": "internal_supervisor_gate", "verified": True,
-                                       "summary": "Internal design rule: releasing a held payment of ₹50,000 or more requires supervisor approval. Not an RBI threshold."}]}
+    a = _require_assistant()
+    return {"clauses": a.clauses(), "status": a.corpus_meta.get("status"), "source_url": a.corpus_meta.get("source_url")}
+
+
+def _record_for_context(ctx: dict) -> dict | None:
+    """What the assistant knows about the record on screen: payment, case, account or pattern."""
+    ev = ctx.get("tx_id")
+    case = None
+    if not ev and ctx.get("case_id"):
+        case = q_one("SELECT case_id, state, event_id FROM case_record WHERE case_id = :c", {"c": ctx["case_id"]})
+        ev = case and case["event_id"]
+    if ev:
+        try:
+            d = get_transaction(ev)
+        except HTTPException:
+            return None
+        r = d["reasons"] or {}
+        hints = " ".join(sorted({p["type"].replace("_", " ").lower() for p in (d["patterns"] or [])}))
+        if d["transaction"].get("action") in ("HOLD_FOR_REVIEW", "CHALLENGE"):
+            hints = ("suspected fraudulent payment system transaction reported to CPFIR; money mule accounts real-time monitoring; "
+                     + hints)
+        return {"kind": "case" if case else "payment", "id": ev, "transaction": d["transaction"], "reasons": r,
+                "case": clean(case) if case else d["case"], "query_hints": hints.strip()}
+    if ctx.get("account_id"):
+        a = q_one("SELECT * FROM account_profile WHERE account_id = :a", {"a": ctx["account_id"]})
+        if a:
+            pats = q_all("SELECT pattern_id FROM pattern_instance WHERE accounts_json LIKE :q LIMIT 20", {"q": f'%"{ctx["account_id"]}"%'})
+            return {"kind": "account", "id": a["account_id"], "account": clean(a), "patterns": pats}
+    if ctx.get("pattern_id"):
+        p = q_one("SELECT * FROM pattern_instance WHERE pattern_id = :p", {"p": ctx["pattern_id"]})
+        if p:
+            return {"kind": "pattern", "id": p["pattern_id"], "pattern": _pattern_row(p)}
+    return None
+
+
+# --------------------------------------------------------------------------- decision flow (per-transaction trace)
+def _feature_frame(tx: dict) -> tuple[pd.DataFrame, str]:
+    snap = q_one("SELECT features_json FROM feature_snapshot WHERE event_id = :e", {"e": tx["event_id"]})
+    if snap:
+        return pd.DataFrame([json.loads(snap["features_json"])]), "stored snapshot taken at scoring time"
+    return _features_for_event(tx), "recomputed from database history"
+
+
+@app.get("/api/transactions/{event_id}/trace")
+def transaction_trace(event_id: str):
+    """Every module the payment passed through, with the values it produced there."""
+    require_ready()
+    d = get_transaction(event_id)
+    t, reasons = d["transaction"], d["reasons"] or {}
+    M = S.model
+    b = M.bundle
+    stages: dict[str, dict] = {}
+    stages["payment"] = {"title": "Payment received", "values": {
+        "Amount": t["amount"], "Paid as": f"{t.get('amount_paid'):,.2f} {t.get('currency')}" if t.get("amount_paid") else None,
+        "Format": t["channel"], "Payer": t["payer_id"], "Payee": t["payee_id"], "Time": t["ts"], "Split": t.get("split") or "history"}}
+    X, fsrc = _feature_frame(t)
+    desc = b["feature_descriptions"]
+    key = ["new_pair", "src_amt_ratio", "dst_new_senders_24h", "passthrough_ratio", "src_out_cnt_24h", "dst_in_cnt_24h",
+           "src_new_payees_24h", "cross_bank"]
+    stages["features"] = {"title": "Feature store", "values": {desc[k]: round(float(X.iloc[0][k]), 3) for k in key if k in X},
+                          "note": f"30 causal features, {fsrc}.", "all": {desc.get(k, k): round(float(v), 4) for k, v in X.iloc[0].items() if k in desc}}
+    scored = t.get("p_fraud") is not None
+    in_s, in_d = t["payer_id"] in M.emb_index, t["payee_id"] in M.emb_index
+    cold = not (in_s and in_d)
+    deg = lambda a: (S.index.degree(S.index.code[a], -10**9, 10**9) if a in S.index.code else 0)  # noqa: E731
+    stages["graph"] = {"title": "Graph snapshot", "values": {
+        "Payer in graph": "yes" if in_s else "no (cold start)", "Payee in graph": "yes" if in_d else "no (cold start)",
+        "Payer payments in DB": deg(t["payer_id"]), "Payee payments in DB": deg(t["payee_id"])},
+        "note": "Hourly account-graph snapshot; nodes = accounts, edges = payments."}
+    if not scored:
+        return {"event_id": event_id, "scored": False, "stages": stages, "action": None,
+                "note": "This payment is shown as history for context and was not scored."}
+    w = float(b["ensemble_weight_gat"])
+    P = b["platt"]
+    pg, pt = float(t["p_gat"] or 0), float(t["p_gbdt"] or 0)
+    zg = (float(logit(np.clip(pg, 1e-7, 1 - 1e-7))) - P["gat"]["b"])
+    zt = (float(logit(np.clip(pt, 1e-7, 1 - 1e-7))) - P["gbdt_graph"]["b"])
+    zens = w * zg + (1 - w) * zt
+    p_rec = float(sigmoid(P["fraudsense"]["a"] * zens + P["fraudsense"]["b"]))
+    p = float(t["p_fraud"])
+    cold_used = abs(p - p_rec) > 1e-3 and abs(p - pt) < 1e-4
+    stages["gat"] = {"title": "GAT encoder + edge head", "values": {
+        "Embedding": "64-d, 2 layers × 4 heads", "GAT risk (calibrated)": pg, "Status": "skipped: cold start" if cold_used else "used"}}
+    stages["gbdt"] = {"title": "Gradient-boosted risk head", "values": {
+        "Tree-model risk (calibrated)": pt, "No-graph baseline (reference)": t.get("p_baseline")}}
+    stages["ensemble"] = {"title": "Ensemble", "values": {
+        "GAT weight": 0.0 if cold_used else w, "Tree weight": 1.0 if cold_used else 1 - w,
+        "Combined logit": round(zt if cold_used else zens, 3)}}
+    stages["calibration"] = {"title": "Platt calibration", "values": {
+        "Calibrated risk": p, "Reconstructed": round(pt if cold_used else p_rec, 6),
+        "Risk band": t.get("risk_band")}, "note": f"sigmoid({P['fraudsense']['a']:.3f} · z {P['fraudsense']['b']:+.3f})"}
+    cset = M.conformal_set(p)
+    stages["conformal"] = {"title": "Conformal prediction set", "values": {
+        "Set (90% coverage)": "{" + ", ".join(cset) + "}" if cset else "∅ (empty)",
+        "FRAUD in set if risk ≥": b["conformal"]["fraud"]["p_min"], "LEGIT in set if risk ≤": b["conformal"]["legit"]["p_max"]}}
+    ev = M.expected_payoff(p, float(t["amount"]))
+    stages["router"] = {"title": "Cost-aware router", "values": {
+        "Expected payoff · Allow": ev["ALLOW"], "Expected payoff · Challenge": ev["CHALLENGE"], "Expected payoff · Hold": ev["HOLD_FOR_REVIEW"],
+        "Hold threshold": M.theta_hold}, "note": reasons.get("decision_reason") or t.get("reason")}
+    action = t["action"]
+    rules = []
+    if action == "HOLD_FOR_REVIEW":
+        rules.append("FS-RULE-CASE-01 · case opened")
+        if t["amount"] >= M.high_value:
+            rules.append("FS-RULE-SUP-01 · release needs supervisor")
+    stages["policy"] = {"title": "Policy gate", "values": {"Rules applied": rules or ["none"]}}
+    stages["patterns"] = {"title": "Pattern detectors", "values": {"Detected": [f"{p_['type']}: {p_['summary']}" for p_ in d["patterns"]] or ["none"]}}
+    drivers = (reasons.get("drivers") or [])[:4]
+    stages["explain"] = {"title": "Explainer (occlusion)", "values": {a["label"]: f"{a['delta'] * 100:+.1f} pts" for a in drivers} or {"Drivers": "none above 0.2 pts"}}
+    if action == "HOLD_FOR_REVIEW":
+        case = d["case"] or {}
+        stages["case"] = {"title": "Case & analyst review", "values": {"Case": case.get("case_id"), "State": case.get("state")}}
+        stages["rag"] = {"title": "Policy retrieval (RAG)", "values": {"Clauses": reasons.get("policy_clauses") or []},
+                         "note": "Slow path: never delays the payment decision."}
+    elif action == "CHALLENGE":
+        stages["challenge"] = {"title": "Step-up challenge", "values": {"Customer verification": "sent (simulated)",
+                               "No answer in 5 min": "escalates to HOLD (FS-RULE-FAILSAFE-01)"}}
+    else:
+        stages["settle"] = {"title": "Payment settles", "values": {"Friction": "none"}}
+    return clean({"event_id": event_id, "scored": True, "action": action, "p_fraud": p, "stages": stages,
+                  "ground_truth": t.get("label"), "pattern_type": t.get("pattern_type"),
+                  "reconstruction_error": abs((pt if cold_used else p_rec) - p)})
+
+
+@app.get("/api/flow/summary")
+def flow_summary():
+    """Volumes through each branch for the held-out test days (overview mode of the decision flow)."""
+    require_ready()
+    rows = q_all("SELECT d.action, COUNT(*) n, SUM(CASE WHEN p.label = 1 THEN 1 ELSE 0 END) laundering "
+                 "FROM payment_event p JOIN decision_record d ON d.event_id = p.event_id WHERE p.split = 'test' GROUP BY d.action")
+    m = _read_json("model_metrics.json")
+    r = m.get("router", {}).get("results", {}).get("fraudsense_router", {})
+    total_test = m.get("dataset", {}).get("splits", {}).get("test", {}).get("rows")
+    return {"by_action_in_db": {x["action"]: {"n": x["n"], "laundering": x["laundering"]} for x in rows},
+            "test_rates": {"ALLOW": r.get("allow_rate"), "CHALLENGE": r.get("challenge_rate"), "HOLD_FOR_REVIEW": r.get("hold_rate")},
+            "test_rows": total_test, "laundering_caught": {"held": r.get("fraud_held"), "held_or_challenged": r.get("fraud_challenged_or_held")},
+            "cases": {x["state"]: x["n"] for x in q_all("SELECT state, COUNT(*) n FROM case_record GROUP BY state")},
+            "patterns": q_one("SELECT COUNT(*) n FROM pattern_instance")["n"]}
 
 
 @app.websocket("/ws/live-feed")
@@ -879,8 +1039,11 @@ def web_ui(path: str = ""):
     if FRONTEND_DIST.is_dir():
         f = (FRONTEND_DIST / path).resolve()
         if path and f.is_file() and FRONTEND_DIST.resolve() in f.parents:
-            return FileResponse(f)
-        return FileResponse(FRONTEND_DIST / "index.html")  # client-side routes (/graph, /cases/...)
+            # hashed bundles never change; anything else must be revalidated
+            immutable = path.startswith("assets/")
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable" if immutable else "no-cache"})
+        # client-side routes (/graph, /cases/...): never cache the HTML, so a new build is picked up on reload
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
     return JSONResponse({
         "service": "FraudSense API",
         "status": "ok" if not S.ready_error else "degraded",

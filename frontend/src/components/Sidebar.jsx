@@ -2,8 +2,8 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useRole } from '../context/RoleContext';
 
-export const MODULE_PATHS = { 'Live payments': '/dashboard', Dashboard: '/dashboard', Cases: '/cases', 'Approval queue': '/cases', Graph: '/graph', Patterns: '/patterns', Model: '/model', Policy: '/rag', 'Reporting checklists': '/reports', 'Audit trail': '/logs' };
-const SYMBOLS = { 'Live payments': '◉', Dashboard: '▦', Cases: '▤', 'Approval queue': '▤', 'Case detail': '▣', Graph: '⌘', Patterns: '◈', Model: '∿', Policy: '§', 'Reporting checklists': '☷', 'Audit trail': '≡' };
+export const MODULE_PATHS = { 'Live payments': '/dashboard', Dashboard: '/dashboard', Cases: '/cases', 'Approval queue': '/cases', Graph: '/graph', 'Decision flow': '/flow', Patterns: '/patterns', Model: '/model', Policy: '/rag', 'Reporting checklists': '/reports', 'Audit trail': '/logs' };
+const SYMBOLS = { 'Live payments': '◉', Dashboard: '▦', Cases: '▤', 'Approval queue': '▤', 'Case detail': '▣', Graph: '⌘', 'Decision flow': '⇶', Patterns: '◈', Model: '∿', Policy: '§', 'Reporting checklists': '☷', 'Audit trail': '≡' };
 
 export default function Sidebar({ collapsed, setCollapsed }) {
   const { roleInfo, selectedCaseId } = useRole();

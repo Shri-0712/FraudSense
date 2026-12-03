@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import GraphExplorer, { GraphLegend } from '../components/GraphExplorer';
 import ReasonPanel from '../components/ReasonPanel';
 import ActivityTimeline from '../components/ActivityTimeline';
@@ -235,6 +235,7 @@ function EdgePanel({ edge, seeds, onSeed, onPattern, activePattern }) {
       <div className="button-row">
         {!seeds.includes(edge.event_id) && <button type="button" className="button secondary" onClick={() => onSeed(true)}>Add to selection</button>}
         <button type="button" className="button secondary" onClick={() => onSeed(false)}>Focus on this payment</button>
+        <Link className="button secondary" to={`/flow?tx=${edge.event_id}`}>Decision flow ⇶</Link>
       </div>
       {err && <p className="rag-error">{err}</p>}
       {detail && <>

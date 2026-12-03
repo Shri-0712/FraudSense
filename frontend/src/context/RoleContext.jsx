@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState } from 'react';
 
 export const ROLES = {
-  ANALYST: { id: 'ANALYST', name: 'Fraud analyst', description: 'You review held payments, read the model’s reasoning and graph, and cite the rule you relied on.', modules: ['Live payments', 'Cases', 'Case detail', 'Graph', 'Patterns', 'Policy', 'Audit trail'] },
-  SUPERVISOR: { id: 'SUPERVISOR', name: 'Supervisor', description: 'You review an analyst’s proposed release when the high-value approval gate applies.', modules: ['Approval queue', 'Case detail', 'Graph', 'Audit trail'] },
-  COMPLIANCE: { id: 'COMPLIANCE', name: 'Compliance officer', description: 'You review reportable incidents and prepare the required reporting records.', modules: ['Reporting checklists', 'Policy', 'Patterns', 'Audit trail'] },
-  HEAD: { id: 'HEAD', name: 'Fraud head', description: 'You oversee model performance, hold outcomes and emerging laundering patterns.', modules: ['Dashboard', 'Model', 'Patterns', 'Graph', 'Audit trail'] },
+  ANALYST: { id: 'ANALYST', name: 'Fraud analyst', description: 'You review held payments, read the model’s reasoning and graph, and cite the rule you relied on.', modules: ['Live payments', 'Cases', 'Case detail', 'Graph', 'Decision flow', 'Patterns', 'Policy', 'Audit trail'] },
+  SUPERVISOR: { id: 'SUPERVISOR', name: 'Supervisor', description: 'You review an analyst’s proposed release when the high-value approval gate applies.', modules: ['Approval queue', 'Case detail', 'Graph', 'Decision flow', 'Audit trail'] },
+  COMPLIANCE: { id: 'COMPLIANCE', name: 'Compliance officer', description: 'You review reportable incidents and prepare the required reporting records.', modules: ['Reporting checklists', 'Policy', 'Decision flow', 'Patterns', 'Audit trail'] },
+  HEAD: { id: 'HEAD', name: 'Fraud head', description: 'You oversee model performance, hold outcomes and emerging laundering patterns.', modules: ['Dashboard', 'Model', 'Decision flow', 'Patterns', 'Graph', 'Audit trail'] },
 };
 
 const RoleContext = createContext(null);

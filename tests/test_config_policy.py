@@ -55,6 +55,7 @@ def test_clauses_json_integrity():
     for clause in data["clauses"]:
         for key in required_clause_keys:
             assert key in clause, f"Clause {clause} missing key '{key}'"
-        assert clause["id"].startswith("MD-"), f"Clause ID {clause['id']} does not start with MD-"
+        prefix = "FS-RULE-" if clause.get("kind") == "internal_rule" else "MD-"
+        assert clause["id"].startswith(prefix), f"Clause ID {clause['id']} does not start with {prefix}"
         assert clause["id"] not in clause_ids, f"Duplicate clause ID: {clause['id']}"
         clause_ids.add(clause["id"])
